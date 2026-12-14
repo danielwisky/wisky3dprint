@@ -1,10 +1,9 @@
 (function () {
   // ---------------------------------------------------------------------------
-  // BLOCO: Conversor 3MF. Troca o perfil de máquina de um projeto 3MF já
-  // fatiado (Bambu Studio/Orca Slicer) pelo de outra impressora, mantendo
-  // todos os ajustes de processo escolhidos pelo usuário (suporte, preenchimento,
-  // paredes, velocidades, filamento etc.) e sobrescrevendo só os campos que
-  // descrevem o hardware da impressora de destino. Perfis vêm de
+  // BLOCK: 3MF Converter. Swaps the machine profile of an already sliced 3MF project
+  // (Bambu Studio/Orca Slicer) for another printer's, keeping every process setting
+  // the user chose (support, infill, walls, speeds, filament etc.) and overwriting only
+  // the fields that describe the target printer's hardware. Profiles come from
   // assets/data/printer-profiles.json.
   // ---------------------------------------------------------------------------
 
@@ -39,17 +38,17 @@
 
   const loads = ToolUtils.createSequencer();
 
-  // Guarda os dados do último arquivo processado pra poder re-renderizar o
-  // grid de destinos quando o usuário digita na busca, sem reler o 3MF.
+  // Keeps the data of the last processed file so the target grid can be re-rendered
+  // when the user types in the search box, without re-reading the 3MF.
   let targetsData = null; // { profiles, detectedKey, bbox, plateBoxes }
 
-  // Prefixos de campos que descrevem o hardware da impressora de destino
-  // (mesa, extrusores, gcode de máquina, AMS), únicos sobrescritos pelo
-  // perfil de destino. Todo o resto do projeto original do usuário é mantido.
+  // Prefixes of fields that describe the target printer's hardware (bed, extruders,
+  // machine G-code, AMS), the only ones overwritten by the target profile. Everything
+  // else in the user's original project is kept.
   const TARGET_FIELD_PREFIXES = ["printer_", "machine_", "extruder_", "bed_", "printable_", "ams_"];
 
-  // Campos avulsos (sem prefixo comum) que também descrevem o hardware da
-  // impressora de destino: bico, mesa, gcodes de máquina e compatibilidade.
+  // Standalone fields (no common prefix) that also describe the target printer's
+  // hardware: nozzle, bed, machine G-code and compatibility.
   const TARGET_FIELDS = [
     "nozzle_diameter",
     "nozzle_type",
@@ -84,12 +83,12 @@
     "version"
   ];
 
-  // Demais opções de impressora do Bambu Studio e do OrcaSlicer
-  // (Preset::printer_options() no Preset.cpp de cada um: retração, z-hop,
-  // wipe, ventoinhas, troca de filamento, input shaping...), as que o próprio
-  // fatiador troca quando o usuário muda de impressora no projeto. Ficam de
-  // fora as já cobertas pelos prefixos e pela lista acima, e "inherits", que
-  // também é opção de processo.
+  // Other printer options of Bambu Studio and OrcaSlicer
+  // (Preset::printer_options() in each one's Preset.cpp: retraction, z-hop,
+  // wipe, fans, filament change, input shaping...), the ones the slicer itself swaps
+  // when the user changes the printer in a project. Left out are the ones already
+  // covered by the prefixes and the list above, and "inherits", which is also a
+  // process option.
   const SLICER_PRINTER_OPTIONS = [
     "adaptive_bed_mesh_margin",
     "auxiliary_fan",
@@ -219,11 +218,10 @@
     "z_offset"
   ];
 
-  // Opções de processo que dependem das cabeças da impressora: numa de
-  // várias cabeças (Flashforge Creator 5), ooze_prevention e o pré-aquecimento
-  // esquentam a próxima cabeça antes da troca; com os valores de uma
-  // impressora de um bico só ela fica fria e não extruda a outra cor.
-  // exclude_object depende do firmware.
+  // Process options that depend on the printer's heads: on a multi-head printer
+  // (Flashforge Creator 5), ooze_prevention and preheating warm the next head before
+  // the switch; with the values of a single-nozzle printer it stays cold and does not
+  // extrude the other colour. exclude_object depends on the firmware.
   const TOOLHEAD_CHANGE_OPTIONS = [
     "ooze_prevention",
     "standby_temperature_delta",
@@ -233,12 +231,12 @@
     "exclude_object"
   ];
 
-  // Cada fatiador lê a versão do projeto em <metadata name="Application">
-  // no 3dmodel.model e avisa que o software está desatualizado quando ela é
-  // maior que a dele. Gravamos o mesmo valor que o fatiador da marca de
-  // destino grava ao exportar ({v} = slicerVersion). O mesmo valor vai
-  // para o campo "version" do project_settings.config e para o
-  // X-BBL-Client-Version do slice_info.config.
+  // Each slicer reads the project version from <metadata name="Application"> in
+  // 3dmodel.model and warns that the software is outdated when it is greater than
+  // its own. We write the same value the target brand's slicer writes on export
+  // ({v} = markerVersion). The same value goes to X-BBL-Client-Version in
+  // slice_info.config and, except for the brands in MARKER_VERSION_BY_BRAND, to the
+  // "version" of project_settings.config.
   const APPLICATION_BY_BRAND = {
     "Bambu Lab": "BambuStudio-{v}",
     Flashforge: "BambuStudio-{v}",
@@ -250,11 +248,18 @@
     Qidi: "QIDIStudio-{v}"
   };
 
-  // Marcas cujo fatiador recusa projetos com presets de outro fatiador (o
-  // Flash Studio não extrai um .3mf com filamentos Bambu). Nelas o projeto
-  // usa os presets do perfil de destino, só leva as opções que o perfil tem e
-  // mantém a versão do fatiador de origem em Application e slice_info.
+  // Brands whose slicer refuses projects with presets from another slicer (Flash
+  // Studio does not extract a .3mf with Bambu filaments). For them the project uses
+  // the target profile's presets, only carries the options the profile has and comes
+  // out without the filaments no part uses, as the slicer exports it.
   const MATCH_TARGET_PRESET_BRANDS = ["Flashforge"];
+
+  // Flash Studio warns that the project is newer than itself when Application is
+  // above its version (2.4.0.2); the profile's "version" (01.10.x) belongs to the
+  // profile package, not to the slicer.
+  const MARKER_VERSION_BY_BRAND = {
+    Flashforge: "2.3.0"
+  };
 
   function matchesTargetPresets(profile) {
     return MATCH_TARGET_PRESET_BRANDS.indexOf(profile.marca) !== -1;
@@ -264,16 +269,20 @@
     return profile.base.version;
   }
 
-  // Mesma opção com valores diferentes em cada família de fatiador. Cada
-  // mapa leva um valor de qualquer família ao equivalente na família dele; o
-  // valor do perfil de destino diz qual família ele usa. Sem a tradução o
-  // fatiador de destino troca o valor desconhecido pelo padrão dele, que pode
-  // ser o oposto do escolhido (Bambu "disabled" virava "ensure_all" no Orca).
+  function markerVersion(profile) {
+    return MARKER_VERSION_BY_BRAND[profile.marca] || slicerVersion(profile);
+  }
+
+  // The same option has different values in each slicer family. Each map takes a
+  // value from any family to the equivalent in its own family; the target profile's
+  // value says which family it uses. Without the translation the target slicer swaps
+  // the unknown value for its own default, which can be the opposite of the one
+  // chosen (Bambu "disabled" became "ensure_all" in Orca).
   const VALUES_BY_FAMILY = {
     ensure_vertical_shell_thickness: [
       // Bambu Studio, QIDI Studio
       { none: "disabled", ensure_critical_only: "partial", ensure_moderate: "partial", ensure_all: "enabled" },
-      // derivados do OrcaSlicer
+      // OrcaSlicer derivatives
       { disabled: "none", partial: "ensure_moderate", enabled: "ensure_all" }
     ]
   };
@@ -290,13 +299,12 @@
     });
   }
 
-  // Opções de filamento (um valor por filamento) que dependem da máquina:
-  // o G-code de filamento da Bambu liga a ventoinha auxiliar dela (M106 P3),
-  // o dos Creality K controla a temperatura do bico, a dureza de bico
-  // exigida (required_nozzle_HRC) é a dos bicos do destino e as demais
-  // descrevem a troca de cabeça ou de filamento da máquina. Vêm do perfil de
-  // destino, repetidas para cada filamento do projeto (o perfil tem só a
-  // quantidade de filamentos dele).
+  // Filament options (one value per filament) that depend on the machine: Bambu's
+  // filament G-code turns on its auxiliary fan (M106 P3), the Creality K one controls
+  // the nozzle temperature, the required nozzle hardness (required_nozzle_HRC) is the
+  // target's nozzles' and the rest describe the machine's head or filament change.
+  // They come from the target profile, repeated for each filament of the project (the
+  // profile only has its own number of filaments).
   const TARGET_FILAMENT_FIELDS = [
     "filament_start_gcode",
     "filament_end_gcode",
@@ -343,9 +351,8 @@
 
   let profilesPromise = null;
   let state = null; // { file, zip, projectConfig, projectConfigPath, modelText, modelPath, sliceInfoText, sliceInfoPath, sliced, geometry, targetKeys }
-  // Cada geração regrava project_settings.config no mesmo zip compartilhado;
-  // duas gerações simultâneas misturariam a config de uma impressora no
-  // arquivo da outra.
+  // Each generation rewrites project_settings.config in the same shared zip; two
+  // simultaneous generations would mix one printer's config into the other's file.
   let generating = false;
   const DIACRITICS_REGEX = /[̀-ͯ]/g;
 
@@ -403,11 +410,11 @@
     return field;
   }
 
-  // Casa primeiro o printer_model (único por perfil) e o printer_settings_id
-  // exatos. Na falta deles, fica com o perfil de nome mais longo que seja
-  // prefixo do modelo: "Bambu Lab A1 mini" não pode cair em "Bambu Lab A1".
-  // As Qidi gravam o modelo sem a marca ("Q1 Pro"), por isso o casamento
-  // exato vem antes do nome.
+  // Matches the exact printer_model (unique per profile) and printer_settings_id
+  // first. Failing that, takes the profile with the longest name that is a prefix of
+  // the model: "Bambu Lab A1 mini" must not land on "Bambu Lab A1". Qidi writes the
+  // model without the brand ("Q1 Pro"), which is why the exact match comes before
+  // the name.
   function detectSourceProfile(config, profiles) {
     const model = String(config.printer_model || "").toLowerCase();
     const settingsId = String(config.printer_settings_id || "").toLowerCase();
@@ -460,8 +467,8 @@
     if (nozzle) parts.push("Bico " + nozzle + "mm");
     if (nozzleTemp) parts.push(nozzleTemp + "°C");
     if (plateBoxes) {
-      // Várias chapas independentes: o bbox combinado não representa nenhuma
-      // mesa real, então mostramos a contagem e o tamanho da maior chapa.
+      // Several independent plates: the combined bbox does not represent any real bed,
+      // so we show the count and the size of the largest plate.
       const largest = plateBoxes.reduce(function (a, b) {
         const areaA = (a.bbox.maxX - a.bbox.minX) * (a.bbox.maxY - a.bbox.minY);
         const areaB = (b.bbox.maxX - b.bbox.minX) * (b.bbox.maxY - b.bbox.minY);
@@ -621,16 +628,16 @@
     return width <= area.width && depth <= area.depth && (!height || modelHeight <= height);
   }
 
-  // `geometry` ({ items, plates }, ver processFile) permite pôr a torre
-  // de purga num lugar livre de cada mesa (ver placeTowers).
-  function buildNewConfig(originalConfig, targetProfile, geometry) {
+  // `geometry` ({ items, plates }, see processFile) allows placing the purge tower
+  // in a free spot of each bed (see placeTowers).
+  function buildNewConfig(originalConfig, targetProfile, geometry, filamentPlan) {
     const adjusted = ModelParser.adjustFlushPerNozzle(
       ModelParser.adjustNozzleVariants(originalConfig, targetProfile.base),
       targetProfile.base
     );
     const result = {};
-    // Campos de hardware que o perfil de destino não tem são de outra
-    // impressora (AMS de uma Bambu numa Ender-3, segundo bico de uma H2D...).
+    // Hardware fields the target profile does not have belong to another printer (a
+    // Bambu's AMS on an Ender-3, an H2D's second nozzle...).
     Object.keys(adjusted).forEach(function (k) {
       if (isTargetField(k) && !Object.prototype.hasOwnProperty.call(targetProfile.base, k)) return;
       result[k] = adjusted[k];
@@ -643,11 +650,12 @@
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
     if (matchesTargetPresets(targetProfile)) {
-      const matched = ModelParser.pruneToProfile(
+      let matched = ModelParser.pruneToProfile(
         ModelParser.applyTargetFilamentPresets(result, targetProfile.base),
         targetProfile.base,
         ["different_settings_to_system"]
       );
+      if (filamentPlan) matched = ModelParser.pruneConfigFilaments(matched, filamentPlan);
       Object.keys(result).forEach(function (k) {
         delete result[k];
       });
@@ -682,11 +690,11 @@
     let result =
       ModelParser.repositionByPlate(modelText, sourcePrintableArea, targetProfile.base.printable_area) || modelText;
     const format = APPLICATION_BY_BRAND[targetProfile.marca];
-    if (!format || !slicerVersion(targetProfile) || matchesTargetPresets(targetProfile)) return result;
-    const application = format.replace("{v}", slicerVersion(targetProfile));
-    // OrcaSlicer e Elegoo Slicer priorizam a versão de <metadata
-    // name="OrcaSlicer"> sobre a de Application; a do projeto original
-    // dispararia o mesmo aviso.
+    if (!format || !markerVersion(targetProfile)) return result;
+    const application = format.replace("{v}", markerVersion(targetProfile));
+    // OrcaSlicer and Elegoo Slicer prioritise the version in <metadata
+    // name="OrcaSlicer"> over the one in Application; the original project's would
+    // trigger the same warning.
     result = result.replace(/\s*<metadata\s+name="OrcaSlicer"\s*>[^<]*<\/metadata>/g, "");
     const tag = /(<metadata\s+name="Application"\s*>)[^<]*(<\/metadata>)/;
     if (tag.test(result)) return result.replace(tag, "$1" + application + "$2");
@@ -694,11 +702,11 @@
   }
 
   function buildNewSliceInfo(sliceInfoText, targetProfile, sliced) {
-    // Num projeto fatiado, os <plate> descrevem o fatiamento da origem
-    // (tempo, peso, modelo da impressora): ver removeSlicedGcode.
+    // In a sliced project, the <plate> elements describe the source's slicing (time,
+    // weight, printer model): see removeSlicedGcode.
     const result = sliced ? sliceInfoText.replace(/\s*<plate\b[^>]*>[\s\S]*?<\/plate>/g, "") : sliceInfoText;
-    const version = slicerVersion(targetProfile);
-    if (!version || matchesTargetPresets(targetProfile)) return result;
+    const version = markerVersion(targetProfile);
+    if (!version) return result;
     return result.replace(/(<header_item\s+key="X-BBL-Client-Version"\s+value=")[^"]*(")/, "$1" + version + "$2");
   }
 
@@ -715,11 +723,11 @@
 
   const downloadBlob = ModelParser.downloadBlob;
 
-  // Um .gcode.3mf (projeto já fatiado) traz o G-code de cada mesa, feito
-  // para a impressora de origem. O projeto convertido sai como um projeto sem
-  // fatiar: sem os plate_N.gcode, sem a referência gcode_file das mesas e sem
-  // a relação que aponta para eles; o fatiador de destino gera o próprio.
-  // Devolve (em promessa) se o projeto estava fatiado.
+  // A .gcode.3mf (an already sliced project) carries the G-code of each bed, made for
+  // the source printer. The converted project comes out as an unsliced project:
+  // without the plate_N.gcode files, without the gcode_file reference of the beds and
+  // without the relationship that points to them; the target slicer generates its
+  // own. Returns (in a promise) whether the project was sliced.
   function removeSlicedGcode(pkg) {
     const zip = pkg.zip;
     const gcodes = zip.file(/(^|\/)plate_\d+\.gcode(\.md5)?$/i);
@@ -744,7 +752,7 @@
         return true;
       },
       function () {
-        // A relação só aponta para o G-code: ilegível, não impede a conversão.
+        // The relationship only points to the G-code: unreadable, it does not stop the conversion.
         return true;
       }
     );
@@ -754,25 +762,145 @@
     return originalName.replace(/(\.gcode)?\.3mf$/i, "") + "-convertidos.zip";
   }
 
-  function generateSingleProject(project, targetProfile, compressionLevel) {
-    const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry);
-    project.zip.file(project.projectConfigPath, JSON.stringify(newConfig, null, 4));
-    if (project.modelText)
-      project.zip.file(
-        project.modelPath,
-        buildNewModel(project.modelText, project.projectConfig.printable_area, targetProfile)
+  function readText(zip, path) {
+    const entry = path && zip.file(path);
+    return entry ? entry.async("string") : Promise.resolve("");
+  }
+
+  function colorChangesPath(zip) {
+    const entries = zip.file(/(^|\/)custom_gcode_per_layer\.xml$/i);
+    return entries.length ? entries[0].name : null;
+  }
+
+  // Filament numbers (1-based) that some part, paint, colour change or option
+  // refers to; null when the project paints with a format we do not rewrite.
+  // Reading every mesh is slow, so it runs once per project.
+  function scanUsedFilaments(project) {
+    if (!project.usedFilaments) {
+      const used = new Set();
+      let unsupported = false;
+      project.usedFilaments = project.zip
+        .file(/\.model$/i)
+        .reduce(function (promise, entry) {
+          return promise.then(function () {
+            return entry.async("string").then(function (text) {
+              if (text.indexOf("mmu_segmentation=") !== -1) unsupported = true;
+              ModelParser.collectPaintStates(text, used);
+            });
+          });
+        }, Promise.resolve())
+        .then(function () {
+          return readText(project.zip, project.modelSettingsPath);
+        })
+        .then(function (settings) {
+          ModelParser.usedFilamentsInModelSettings(settings).forEach(function (n) {
+            used.add(n);
+          });
+          return readText(project.zip, colorChangesPath(project.zip));
+        })
+        .then(function (colorChanges) {
+          ModelParser.usedFilamentsInColorChanges(colorChanges).forEach(function (n) {
+            used.add(n);
+          });
+          return unsupported ? null : used;
+        })
+        .catch(function (err) {
+          project.usedFilaments = null;
+          throw err;
+        });
+    }
+    return project.usedFilaments;
+  }
+
+  // Rewrites the filament numbers in model_settings and the meshes. Returns
+  // the original entries, to put back once the zip is generated: the zip is
+  // shared by every target and the next one starts from the original project.
+  function applyFilamentPlan(project, plan) {
+    const zip = project.zip;
+    const saved = [];
+    function replaceEntry(name, text) {
+      saved.push([name, zip.files[name]]);
+      zip.file(name, text);
+    }
+    return readText(zip, project.modelSettingsPath)
+      .then(function (settings) {
+        if (settings) replaceEntry(project.modelSettingsPath, ModelParser.remapModelSettings(settings, plan));
+        const changesPath = colorChangesPath(zip);
+        return readText(zip, changesPath).then(function (changes) {
+          if (changes) replaceEntry(changesPath, ModelParser.remapColorChanges(changes, plan));
+        });
+      })
+      .then(function () {
+        return zip.file(/\.model$/i).reduce(function (promise, entry) {
+          return promise.then(function () {
+            return entry.async("string").then(function (text) {
+              if (text.indexOf("paint_color=") === -1) return;
+              const remapped = ModelParser.remapPaintColors(text, plan.mapState);
+              if (remapped !== text) replaceEntry(entry.name, remapped);
+            });
+          });
+        }, Promise.resolve());
+      })
+      .then(
+        function () {
+          return saved;
+        },
+        function (err) {
+          restoreEntries(zip, saved);
+          throw err;
+        }
       );
-    if (project.sliceInfoText)
-      project.zip.file(project.sliceInfoPath, buildNewSliceInfo(project.sliceInfoText, targetProfile, project.sliced));
-    // Sem compression:"DEFLATE" o JSZip descompacta o conteúdo original e
-    // regrava sem compactar, inflando um 3MF de dezenas de MB pra centenas.
-    // O nível é reduzido quando há vários destinos: a malha (que não muda
-    // entre eles) seria recompactada do zero a cada um, e nível baixo é
-    // bem mais rápido com perda pequena de compactação.
-    return project.zip.generateAsync({
-      type: "blob",
-      compression: "DEFLATE",
-      compressionOptions: { level: compressionLevel }
+  }
+
+  function restoreEntries(zip, saved) {
+    saved.forEach(function (pair) {
+      zip.files[pair[0]] = pair[1];
+    });
+  }
+
+  function generateSingleProject(project, targetProfile, compressionLevel) {
+    const planPromise = matchesTargetPresets(targetProfile)
+      ? scanUsedFilaments(project).then(function (used) {
+          return used ? ModelParser.planFilamentPruning(project.projectConfig, used) : null;
+        })
+      : Promise.resolve(null);
+    return planPromise.then(function (plan) {
+      const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry, plan);
+      project.zip.file(project.projectConfigPath, JSON.stringify(newConfig, null, 4));
+      if (project.modelText)
+        project.zip.file(
+          project.modelPath,
+          buildNewModel(project.modelText, project.projectConfig.printable_area, targetProfile)
+        );
+      if (project.sliceInfoText)
+        project.zip.file(
+          project.sliceInfoPath,
+          buildNewSliceInfo(project.sliceInfoText, targetProfile, project.sliced)
+        );
+      const prepared = plan ? applyFilamentPlan(project, plan) : Promise.resolve([]);
+      return prepared.then(function (saved) {
+        // Without compression:"DEFLATE" JSZip decompresses the original content and
+        // rewrites it uncompressed, inflating a 3MF from tens of MB to hundreds. The level
+        // is lowered when there are several targets: the mesh (which does not change
+        // between them) would be recompressed from scratch for each one, and a low level
+        // is much faster with a small compression loss.
+        return project.zip
+          .generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+            compressionOptions: { level: compressionLevel }
+          })
+          .then(
+            function (blob) {
+              restoreEntries(project.zip, saved);
+              return blob;
+            },
+            function (err) {
+              restoreEntries(project.zip, saved);
+              throw err;
+            }
+          );
+      });
     });
   }
 
@@ -794,9 +922,9 @@
           });
         }
 
-        // Com vários destinos, a malha (idêntica em todos) seria recompactada
-        // do zero em cada um: nível baixo mantém a geração rápida às custas de
-        // um .3mf um pouco maior.
+        // With several targets, the mesh (identical in all of them) would be recompressed
+        // from scratch for each one: a low level keeps generation fast at the cost of a
+        // slightly larger .3mf.
         const finalZip = new JSZip();
         return keys
           .reduce(function (promise, key, index) {
@@ -823,8 +951,8 @@
       })
       .then(function () {
         generating = false;
-        // Se outro arquivo foi carregado no meio, a seleção dele montou o botão
-        // ainda com generating = true e o deixou desabilitado.
+        // If another file was loaded in the meantime, its selection mounted the button
+        // still with generating = true and left it disabled.
         if (state) generateBtn.disabled = state.targetKeys.length === 0;
       });
   }
@@ -873,6 +1001,7 @@
             modelPath: pkg.modelPath,
             sliceInfoText: pkg.sliceInfoText,
             sliceInfoPath: pkg.sliceInfoPath,
+            modelSettingsPath: pkg.modelSettingsPath,
             sliced: sliced,
             geometry: res ? { items: res.items, plates: plates } : null,
             targetKeys: []
