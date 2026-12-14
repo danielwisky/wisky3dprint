@@ -236,9 +236,9 @@
   // Cada fatiador lê a versão do projeto em <metadata name="Application">
   // no 3dmodel.model e avisa que o software está desatualizado quando ela é
   // maior que a dele. Gravamos o mesmo valor que o fatiador da marca de
-  // destino grava ao exportar ({v} = slicerVersion). O mesmo valor vai
-  // para o campo "version" do project_settings.config e para o
-  // X-BBL-Client-Version do slice_info.config.
+  // destino grava ao exportar ({v} = markerVersion). O mesmo valor vai
+  // para o X-BBL-Client-Version do slice_info.config e, salvo nas marcas de
+  // MARKER_VERSION_BY_BRAND, para o "version" do project_settings.config.
   const APPLICATION_BY_BRAND = {
     "Bambu Lab": "BambuStudio-{v}",
     Flashforge: "BambuStudio-{v}",
@@ -253,8 +253,15 @@
   // Marcas cujo fatiador recusa projetos com presets de outro fatiador (o
   // Flash Studio não extrai um .3mf com filamentos Bambu). Nelas o projeto
   // usa os presets do perfil de destino, só leva as opções que o perfil tem e
-  // mantém a versão do fatiador de origem em Application e slice_info.
+  // sai sem os filamentos que nenhuma peça usa, como o fatiador exporta.
   const MATCH_TARGET_PRESET_BRANDS = ["Flashforge"];
+
+  // O Flash Studio avisa que o projeto é mais novo que ele quando o
+  // Application passa da versão dele (2.4.0.2); o "version" do perfil (01.10.x)
+  // é do pacote de perfis, não do fatiador.
+  const MARKER_VERSION_BY_BRAND = {
+    Flashforge: "2.3.0"
+  };
 
   function matchesTargetPresets(profile) {
     return MATCH_TARGET_PRESET_BRANDS.indexOf(profile.marca) !== -1;
@@ -262,6 +269,10 @@
 
   function slicerVersion(profile) {
     return profile.base.version;
+  }
+
+  function markerVersion(profile) {
+    return MARKER_VERSION_BY_BRAND[profile.marca] || slicerVersion(profile);
   }
 
   // Mesma opção com valores diferentes em cada família de fatiador. Cada
@@ -623,7 +634,7 @@
 
   // `geometry` ({ items, plates }, ver processFile) permite pôr a torre
   // de purga num lugar livre de cada mesa (ver placeTowers).
-  function buildNewConfig(originalConfig, targetProfile, geometry) {
+  function buildNewConfig(originalConfig, targetProfile, geometry, filamentPlan) {
     const adjusted = ModelParser.adjustFlushPerNozzle(
       ModelParser.adjustNozzleVariants(originalConfig, targetProfile.base),
       targetProfile.base
@@ -643,11 +654,12 @@
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
     if (matchesTargetPresets(targetProfile)) {
-      const matched = ModelParser.pruneToProfile(
+      let matched = ModelParser.pruneToProfile(
         ModelParser.applyTargetFilamentPresets(result, targetProfile.base),
         targetProfile.base,
         ["different_settings_to_system"]
       );
+      if (filamentPlan) matched = ModelParser.pruneConfigFilaments(matched, filamentPlan);
       Object.keys(result).forEach(function (k) {
         delete result[k];
       });
@@ -682,8 +694,8 @@
     let result =
       ModelParser.repositionByPlate(modelText, sourcePrintableArea, targetProfile.base.printable_area) || modelText;
     const format = APPLICATION_BY_BRAND[targetProfile.marca];
-    if (!format || !slicerVersion(targetProfile) || matchesTargetPresets(targetProfile)) return result;
-    const application = format.replace("{v}", slicerVersion(targetProfile));
+    if (!format || !markerVersion(targetProfile)) return result;
+    const application = format.replace("{v}", markerVersion(targetProfile));
     // OrcaSlicer e Elegoo Slicer priorizam a versão de <metadata
     // name="OrcaSlicer"> sobre a de Application; a do projeto original
     // dispararia o mesmo aviso.
@@ -697,8 +709,8 @@
     // Num projeto fatiado, os <plate> descrevem o fatiamento da origem
     // (tempo, peso, modelo da impressora): ver removeSlicedGcode.
     const result = sliced ? sliceInfoText.replace(/\s*<plate\b[^>]*>[\s\S]*?<\/plate>/g, "") : sliceInfoText;
-    const version = slicerVersion(targetProfile);
-    if (!version || matchesTargetPresets(targetProfile)) return result;
+    const version = markerVersion(targetProfile);
+    if (!version) return result;
     return result.replace(/(<header_item\s+key="X-BBL-Client-Version"\s+value=")[^"]*(")/, "$1" + version + "$2");
   }
 
@@ -754,25 +766,145 @@
     return originalName.replace(/(\.gcode)?\.3mf$/i, "") + "-convertidos.zip";
   }
 
-  function generateSingleProject(project, targetProfile, compressionLevel) {
-    const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry);
-    project.zip.file(project.projectConfigPath, JSON.stringify(newConfig, null, 4));
-    if (project.modelText)
-      project.zip.file(
-        project.modelPath,
-        buildNewModel(project.modelText, project.projectConfig.printable_area, targetProfile)
+  function readText(zip, path) {
+    const entry = path && zip.file(path);
+    return entry ? entry.async("string") : Promise.resolve("");
+  }
+
+  function colorChangesPath(zip) {
+    const entries = zip.file(/(^|\/)custom_gcode_per_layer\.xml$/i);
+    return entries.length ? entries[0].name : null;
+  }
+
+  // Filament numbers (1-based) that some part, paint, colour change or option
+  // refers to; null when the project paints with a format we do not rewrite.
+  // Reading every mesh is slow, so it runs once per project.
+  function scanUsedFilaments(project) {
+    if (!project.usedFilaments) {
+      const used = new Set();
+      let unsupported = false;
+      project.usedFilaments = project.zip
+        .file(/\.model$/i)
+        .reduce(function (promise, entry) {
+          return promise.then(function () {
+            return entry.async("string").then(function (text) {
+              if (text.indexOf("mmu_segmentation=") !== -1) unsupported = true;
+              ModelParser.collectPaintStates(text, used);
+            });
+          });
+        }, Promise.resolve())
+        .then(function () {
+          return readText(project.zip, project.modelSettingsPath);
+        })
+        .then(function (settings) {
+          ModelParser.usedFilamentsInModelSettings(settings).forEach(function (n) {
+            used.add(n);
+          });
+          return readText(project.zip, colorChangesPath(project.zip));
+        })
+        .then(function (colorChanges) {
+          ModelParser.usedFilamentsInColorChanges(colorChanges).forEach(function (n) {
+            used.add(n);
+          });
+          return unsupported ? null : used;
+        })
+        .catch(function (err) {
+          project.usedFilaments = null;
+          throw err;
+        });
+    }
+    return project.usedFilaments;
+  }
+
+  // Rewrites the filament numbers in model_settings and the meshes. Returns
+  // the original entries, to put back once the zip is generated: the zip is
+  // shared by every target and the next one starts from the original project.
+  function applyFilamentPlan(project, plan) {
+    const zip = project.zip;
+    const saved = [];
+    function replaceEntry(name, text) {
+      saved.push([name, zip.files[name]]);
+      zip.file(name, text);
+    }
+    return readText(zip, project.modelSettingsPath)
+      .then(function (settings) {
+        if (settings) replaceEntry(project.modelSettingsPath, ModelParser.remapModelSettings(settings, plan));
+        const changesPath = colorChangesPath(zip);
+        return readText(zip, changesPath).then(function (changes) {
+          if (changes) replaceEntry(changesPath, ModelParser.remapColorChanges(changes, plan));
+        });
+      })
+      .then(function () {
+        return zip.file(/\.model$/i).reduce(function (promise, entry) {
+          return promise.then(function () {
+            return entry.async("string").then(function (text) {
+              if (text.indexOf("paint_color=") === -1) return;
+              const remapped = ModelParser.remapPaintColors(text, plan.mapState);
+              if (remapped !== text) replaceEntry(entry.name, remapped);
+            });
+          });
+        }, Promise.resolve());
+      })
+      .then(
+        function () {
+          return saved;
+        },
+        function (err) {
+          restoreEntries(zip, saved);
+          throw err;
+        }
       );
-    if (project.sliceInfoText)
-      project.zip.file(project.sliceInfoPath, buildNewSliceInfo(project.sliceInfoText, targetProfile, project.sliced));
-    // Sem compression:"DEFLATE" o JSZip descompacta o conteúdo original e
-    // regrava sem compactar, inflando um 3MF de dezenas de MB pra centenas.
-    // O nível é reduzido quando há vários destinos: a malha (que não muda
-    // entre eles) seria recompactada do zero a cada um, e nível baixo é
-    // bem mais rápido com perda pequena de compactação.
-    return project.zip.generateAsync({
-      type: "blob",
-      compression: "DEFLATE",
-      compressionOptions: { level: compressionLevel }
+  }
+
+  function restoreEntries(zip, saved) {
+    saved.forEach(function (pair) {
+      zip.files[pair[0]] = pair[1];
+    });
+  }
+
+  function generateSingleProject(project, targetProfile, compressionLevel) {
+    const planPromise = matchesTargetPresets(targetProfile)
+      ? scanUsedFilaments(project).then(function (used) {
+          return used ? ModelParser.planFilamentPruning(project.projectConfig, used) : null;
+        })
+      : Promise.resolve(null);
+    return planPromise.then(function (plan) {
+      const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry, plan);
+      project.zip.file(project.projectConfigPath, JSON.stringify(newConfig, null, 4));
+      if (project.modelText)
+        project.zip.file(
+          project.modelPath,
+          buildNewModel(project.modelText, project.projectConfig.printable_area, targetProfile)
+        );
+      if (project.sliceInfoText)
+        project.zip.file(
+          project.sliceInfoPath,
+          buildNewSliceInfo(project.sliceInfoText, targetProfile, project.sliced)
+        );
+      const prepared = plan ? applyFilamentPlan(project, plan) : Promise.resolve([]);
+      return prepared.then(function (saved) {
+        // Sem compression:"DEFLATE" o JSZip descompacta o conteúdo original e
+        // regrava sem compactar, inflando um 3MF de dezenas de MB pra centenas.
+        // O nível é reduzido quando há vários destinos: a malha (que não muda
+        // entre eles) seria recompactada do zero a cada um, e nível baixo é
+        // bem mais rápido com perda pequena de compactação.
+        return project.zip
+          .generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+            compressionOptions: { level: compressionLevel }
+          })
+          .then(
+            function (blob) {
+              restoreEntries(project.zip, saved);
+              return blob;
+            },
+            function (err) {
+              restoreEntries(project.zip, saved);
+              throw err;
+            }
+          );
+      });
     });
   }
 
@@ -873,6 +1005,7 @@
             modelPath: pkg.modelPath,
             sliceInfoText: pkg.sliceInfoText,
             sliceInfoPath: pkg.sliceInfoPath,
+            modelSettingsPath: pkg.modelSettingsPath,
             sliced: sliced,
             geometry: res ? { items: res.items, plates: plates } : null,
             targetKeys: []

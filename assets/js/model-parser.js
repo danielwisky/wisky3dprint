@@ -1504,6 +1504,297 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return result;
   }
 
+  // ---------------------------------------------------------------------------
+  // BLOCK: Dropping filaments that no part uses (the Flash Studio does this on export)
+  // ---------------------------------------------------------------------------
+
+  // Per-filament options without the "filament_" prefix.
+  const PER_FILAMENT_OPTIONS = TARGET_FILAMENT_OPTIONS.concat([
+    "activate_air_filtration_during_print",
+    "activate_air_filtration_on_completion",
+    "activate_chamber_temp_control",
+    "adaptive_pressure_advance",
+    "adaptive_pressure_advance_bridges",
+    "adaptive_pressure_advance_model",
+    "adaptive_pressure_advance_overhangs",
+    "chamber_temperature",
+    "chamber_temperatures",
+    "circle_compensation_speed",
+    "close_optional_fan_first_x_layers",
+    "cooling_perimeter_transition_distance",
+    "cooling_slowdown_logic",
+    "counter_coef_1",
+    "counter_coef_2",
+    "counter_coef_3",
+    "counter_limit_max",
+    "counter_limit_min",
+    "default_filament_colour",
+    "diameter_limit",
+    "dont_slow_down_outer_wall",
+    "effect_plate_temp",
+    "effect_plate_temp_initial_layer",
+    "fins_extrude_safe_temp",
+    "first_x_layer_optional_fan_speed",
+    "first_x_layer_part_fan_speed",
+    "hole_coef_1",
+    "hole_coef_2",
+    "hole_coef_3",
+    "hole_limit_max",
+    "hole_limit_min",
+    "idle_temperature",
+    "impact_strength_z",
+    "internal_bridge_fan_speed",
+    "min_temperature_when_ec",
+    "no_slow_down_for_cooling_on_outwalls",
+    "optional_cooling_fan_speed",
+    "optional_fan_full_speed_layer",
+    "overhang_threshold_participating_cooling",
+    "override_process_overhang_speed",
+    "pellet_flow_coefficient",
+    "pre_start_fan_time",
+    "support_material_interface_fan_speed",
+    "textured_cool_plate_temp",
+    "textured_cool_plate_temp_initial_layer"
+  ]);
+
+  const FILAMENT_INDEX_OPTIONS = [
+    "wall_filament",
+    "sparse_infill_filament",
+    "solid_infill_filament",
+    "support_filament",
+    "support_interface_filament"
+  ];
+
+  // The painted extruder is stored in `paint_color` as the triangle-selector
+  // nibble stream, read from the last character to the first. A nibble with
+  // its low two bits set splits the triangle (children follow); otherwise it is
+  // a leaf whose state sits in the top two bits, and state 3 continues in the
+  // next nibbles (3 + their sum, a nibble of 15 meaning "keep adding").
+  function mapPaintColor(value, mapState) {
+    const input = [];
+    for (let i = value.length - 1; i >= 0; i--) {
+      const nibble = parseInt(value.charAt(i), 16);
+      if (isNaN(nibble)) return value;
+      input.push(nibble);
+    }
+    const output = [];
+    for (let i = 0; i < input.length; i++) {
+      const nibble = input[i];
+      if (nibble & 3) {
+        output.push(nibble);
+        continue;
+      }
+      let state = nibble >> 2;
+      if (state === 3) {
+        let extra;
+        do {
+          i++;
+          if (i >= input.length) return value;
+          extra = input[i];
+          state += extra;
+        } while (extra === 15);
+      }
+      const mapped = mapState(state);
+      if (mapped < 3) {
+        output.push(mapped << 2);
+      } else {
+        output.push(12);
+        let rest = mapped - 3;
+        while (rest >= 15) {
+          output.push(15);
+          rest -= 15;
+        }
+        output.push(rest);
+      }
+    }
+    return output
+      .reverse()
+      .map(function (n) {
+        return n.toString(16).toUpperCase();
+      })
+      .join("");
+  }
+
+  const PAINT_COLOR_REGEX = /(\spaint_color=")([0-9A-Fa-f]+)(")/g;
+
+  function collectPaintStates(meshText, used) {
+    const seen = new Set();
+    let match;
+    PAINT_COLOR_REGEX.lastIndex = 0;
+    while ((match = PAINT_COLOR_REGEX.exec(meshText)) !== null) {
+      if (seen.has(match[2])) continue;
+      seen.add(match[2]);
+      mapPaintColor(match[2], function (state) {
+        used.add(state);
+        return state;
+      });
+    }
+  }
+
+  function remapPaintColors(meshText, mapState) {
+    const cache = new Map();
+    return meshText.replace(PAINT_COLOR_REGEX, function (whole, before, value, after) {
+      if (!cache.has(value)) cache.set(value, mapPaintColor(value, mapState));
+      return before + cache.get(value) + after;
+    });
+  }
+
+  function modelSettingsObjects(text) {
+    return text
+      .split(/<object\b/)
+      .slice(1)
+      .map(function (chunk) {
+        return chunk.split("</object>")[0];
+      });
+  }
+
+  function usedFilamentsInModelSettings(text) {
+    const used = new Set();
+    modelSettingsObjects(text).forEach(function (chunk) {
+      const objectLevel = chunk.split(/<part\b/)[0];
+      if (!/key="extruder"/.test(objectLevel)) used.add(1);
+    });
+    const regex = /<metadata\s+key="(extruder|[a-z_]+_filament)"\s+value="(\d+)"/g;
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      const value = parseInt(match[2], 10);
+      if (value > 0) used.add(value);
+    }
+    return used;
+  }
+
+  function usedFilamentsInColorChanges(xmlText) {
+    const used = new Set();
+    const regex = /<[^>]*\sextruder="(\d+)"/g;
+    let match;
+    while ((match = regex.exec(xmlText)) !== null) {
+      const value = parseInt(match[1], 10);
+      if (value > 0) used.add(value);
+    }
+    return used;
+  }
+
+  function remapColorChanges(xmlText, plan) {
+    return xmlText.replace(/(<[^>]*\sextruder=")(\d+)(")/g, function (whole, before, n, after) {
+      const value = parseInt(n, 10);
+      return value > 0 ? before + plan.mapState(value) + after : whole;
+    });
+  }
+
+  function usedFilamentsInConfig(config) {
+    const used = new Set();
+    FILAMENT_INDEX_OPTIONS.forEach(function (k) {
+      const value = parseInt(config[k], 10);
+      if (value > 0) used.add(value);
+    });
+    return used;
+  }
+
+  // `used` has the 1-based filament numbers some part, paint or process option
+  // refers to. Returns null when there is nothing to drop (or the arrays do
+  // not line up one value per filament).
+  function planFilamentPruning(config, used) {
+    const count = [].concat(config.filament_colour || []).length;
+    if (count < 2) return null;
+    const all = new Set(used);
+    usedFilamentsInConfig(config).forEach(function (n) {
+      all.add(n);
+    });
+    const outOfRange = Array.from(all).some(function (n) {
+      return n > count;
+    });
+    if (outOfRange) return null;
+    const keep = [];
+    for (let i = 0; i < count; i++) {
+      if (all.has(i + 1)) keep.push(i);
+    }
+    if (!keep.length) keep.push(0);
+    if (keep.length === count) return null;
+    const aligned = ["filament_self_index", "filament_extruder_variant"].every(function (k) {
+      return !Array.isArray(config[k]) || config[k].length === count;
+    });
+    if (!aligned) return null;
+    return {
+      count: count,
+      keep: keep,
+      mapState: function (state) {
+        const position = keep.indexOf(state - 1);
+        return position === -1 ? state : position + 1;
+      }
+    };
+  }
+
+  function pruneConfigFilaments(config, plan) {
+    const count = plan.count;
+    const pick = function (values) {
+      return plan.keep.map(function (i) {
+        return values[i];
+      });
+    };
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      const value = config[k];
+      result[k] = value;
+      if (FILAMENT_INDEX_OPTIONS.indexOf(k) !== -1) {
+        const n = parseInt(value, 10);
+        if (n > 0) result[k] = String(plan.mapState(n));
+        return;
+      }
+      if (!Array.isArray(value)) return;
+      if (k === "flush_volumes_vector" && value.length === count * 2) {
+        result[k] = [].concat.apply(
+          [],
+          plan.keep.map(function (i) {
+            return value.slice(i * 2, i * 2 + 2);
+          })
+        );
+      } else if (k === "flush_volumes_matrix" && value.length && value.length % (count * count) === 0) {
+        const blocks = value.length / (count * count);
+        result[k] = [];
+        for (let b = 0; b < blocks; b++) {
+          plan.keep.forEach(function (row) {
+            plan.keep.forEach(function (col) {
+              result[k].push(value[b * count * count + row * count + col]);
+            });
+          });
+        }
+      } else if ((k === "different_settings_to_system" || k === "inherits_group") && value.length === count + 2) {
+        result[k] = [value[0]].concat(pick(value.slice(1, count + 1)), [value[count + 1]]);
+      } else if (k === "filament_self_index" && value.length === count) {
+        result[k] = plan.keep.map(function (i, position) {
+          return String(position + 1);
+        });
+      } else if (value.length === count && (k.indexOf("filament_") === 0 || PER_FILAMENT_OPTIONS.indexOf(k) !== -1)) {
+        result[k] = pick(value);
+      }
+    });
+    return result;
+  }
+
+  function remapModelSettings(text, plan) {
+    return text
+      .replace(/(<metadata\s+key="(?:extruder|[a-z_]+_filament)"\s+value=")(\d+)(")/g, function (whole, a, n, b) {
+        const value = parseInt(n, 10);
+        return value > 0 ? a + plan.mapState(value) + b : whole;
+      })
+      .replace(
+        /(<metadata\s+key="(?:filament_maps|filament_volume_maps)"\s+value=")([^"]*)(")/g,
+        function (whole, a, list, b) {
+          const values = list.split(" ");
+          if (values.length !== plan.count) return whole;
+          return (
+            a +
+            plan.keep
+              .map(function (i) {
+                return values[i];
+              })
+              .join(" ") +
+            b
+          );
+        }
+      );
+  }
+
   // Agrupa índices de triângulo por chapa, numa única varredura de
   // `triangleOrigins` (formato `{path, objectId, rootObjectId, localIndex}`
   // por triângulo, ver resolveObjectTriangles/extractTriangles3MF). Pra cada
@@ -1652,6 +1943,15 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     fillMissingFromProfile: fillMissingFromProfile,
     applyTargetFilamentPresets: applyTargetFilamentPresets,
     pruneToProfile: pruneToProfile,
+    mapPaintColor: mapPaintColor,
+    collectPaintStates: collectPaintStates,
+    remapPaintColors: remapPaintColors,
+    usedFilamentsInModelSettings: usedFilamentsInModelSettings,
+    usedFilamentsInColorChanges: usedFilamentsInColorChanges,
+    remapColorChanges: remapColorChanges,
+    planFilamentPruning: planFilamentPruning,
+    pruneConfigFilaments: pruneConfigFilaments,
+    remapModelSettings: remapModelSettings,
     footprintsByPlate: footprintsByPlate,
     placeTowers: placeTowers,
     mapMeshCopies: mapMeshCopies,
