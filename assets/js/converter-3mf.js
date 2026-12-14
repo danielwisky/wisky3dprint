@@ -250,15 +250,18 @@
     Qidi: "QIDIStudio-{v}"
   };
 
-  // O "version" dos perfis Flashforge é o do pacote de perfis (01.10.x), não
-  // o do Flash Studio, que compara com a versão do OrcaSlicer em que se
-  // baseia (2.3.x).
-  const SLICER_VERSION_BY_BRAND = {
-    Flashforge: "2.3.0"
-  };
+  // Marcas cujo fatiador recusa projetos com presets de outro fatiador (o
+  // Flash Studio não extrai um .3mf com filamentos Bambu). Nelas o projeto
+  // usa os presets do perfil de destino, só leva as opções que o perfil tem e
+  // mantém a versão do fatiador de origem em Application e slice_info.
+  const MATCH_TARGET_PRESET_BRANDS = ["Flashforge"];
+
+  function matchesTargetPresets(profile) {
+    return MATCH_TARGET_PRESET_BRANDS.indexOf(profile.marca) !== -1;
+  }
 
   function slicerVersion(profile) {
-    return SLICER_VERSION_BY_BRAND[profile.marca] || profile.base.version;
+    return profile.base.version;
   }
 
   // Mesma opção com valores diferentes em cada família de fatiador. Cada
@@ -639,6 +642,17 @@
     translateValuesByFamily(result, targetProfile);
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
+    if (matchesTargetPresets(targetProfile)) {
+      const matched = ModelParser.pruneToProfile(
+        ModelParser.applyTargetFilamentPresets(result, targetProfile.base),
+        targetProfile.base,
+        ["different_settings_to_system"]
+      );
+      Object.keys(result).forEach(function (k) {
+        delete result[k];
+      });
+      Object.assign(result, matched);
+    }
     let towers = null;
     if (geometry && geometry.items) {
       const plateCount = [].concat(originalConfig.wipe_tower_x == null ? [] : originalConfig.wipe_tower_x).length;
@@ -668,7 +682,7 @@
     let result =
       ModelParser.repositionByPlate(modelText, sourcePrintableArea, targetProfile.base.printable_area) || modelText;
     const format = APPLICATION_BY_BRAND[targetProfile.marca];
-    if (!format || !slicerVersion(targetProfile)) return result;
+    if (!format || !slicerVersion(targetProfile) || matchesTargetPresets(targetProfile)) return result;
     const application = format.replace("{v}", slicerVersion(targetProfile));
     // OrcaSlicer e Elegoo Slicer priorizam a versão de <metadata
     // name="OrcaSlicer"> sobre a de Application; a do projeto original
@@ -684,7 +698,7 @@
     // (tempo, peso, modelo da impressora): ver removeSlicedGcode.
     const result = sliced ? sliceInfoText.replace(/\s*<plate\b[^>]*>[\s\S]*?<\/plate>/g, "") : sliceInfoText;
     const version = slicerVersion(targetProfile);
-    if (!version) return result;
+    if (!version || matchesTargetPresets(targetProfile)) return result;
     return result.replace(/(<header_item\s+key="X-BBL-Client-Version"\s+value=")[^"]*(")/, "$1" + version + "$2");
   }
 

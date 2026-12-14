@@ -1397,6 +1397,113 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return filled;
   }
 
+  // Opções por filamento sem o prefixo filament_ que o perfil de destino
+  // define (as com prefixo entram todas, menos PROJECT_FILAMENT_FIELDS).
+  const TARGET_FILAMENT_OPTIONS = [
+    "activate_air_filtration",
+    "additional_cooling_fan_speed",
+    "additional_fan_full_speed_layer",
+    "close_additional_fan_first_x_layers",
+    "close_fan_the_first_x_layers",
+    "complete_print_exhaust_fan_speed",
+    "cool_plate_temp",
+    "cool_plate_temp_initial_layer",
+    "during_print_exhaust_fan_speed",
+    "enable_overhang_bridge_fan",
+    "enable_pressure_advance",
+    "eng_plate_temp",
+    "eng_plate_temp_initial_layer",
+    "fan_cooling_layer_time",
+    "fan_max_speed",
+    "fan_min_speed",
+    "first_x_layer_fan_speed",
+    "full_fan_speed_layer",
+    "hot_plate_temp",
+    "hot_plate_temp_initial_layer",
+    "ironing_fan_speed",
+    "long_retractions_when_ec",
+    "nozzle_temperature",
+    "nozzle_temperature_initial_layer",
+    "nozzle_temperature_range_high",
+    "nozzle_temperature_range_low",
+    "overhang_fan_speed",
+    "overhang_fan_threshold",
+    "pressure_advance",
+    "reduce_fan_stop_start_freq",
+    "required_nozzle_HRC",
+    "retraction_distances_when_ec",
+    "slow_down_for_layer_cooling",
+    "slow_down_layer_time",
+    "slow_down_min_speed",
+    "supertack_plate_temp",
+    "supertack_plate_temp_initial_layer",
+    "temperature_vitrification",
+    "textured_plate_temp",
+    "textured_plate_temp_initial_layer",
+    "volumetric_speed_coefficients"
+  ];
+
+  // Por filamento, seguem o projeto: cor, tipo e mapas de bico/extrusora.
+  const PROJECT_FILAMENT_FIELDS = [
+    "filament_colour",
+    "filament_type",
+    "filament_map",
+    "filament_multi_colour",
+    "filament_self_index",
+    "filament_nozzle_map",
+    "filament_volume_map",
+    "filament_extruder_compatibility",
+    "filament_diameter_map"
+  ];
+
+  // Nome, ID e fabricante do preset de filamento: o do projeto (Bambu PLA
+  // Lite, GFA18...) não existe no fatiador de destino.
+  const FILAMENT_PRESET_IDENTITY = ["filament_settings_id", "filament_ids", "filament_vendor", "inherits_group"];
+
+  // Faz o projeto usar os presets do perfil de destino em vez dos do
+  // fatiador de origem: o preset de processo (print_settings_id) e, por
+  // filamento, o preset genérico do destino. Cor e tipo ficam. Um filamento
+  // de tipo diferente do genérico do destino (PETG num perfil de PLA) mantém
+  // os parâmetros do projeto e só troca a identidade do preset, para não
+  // imprimir com a temperatura de outro material. Devolve uma cópia.
+  function applyTargetFilamentPresets(config, targetBase) {
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      result[k] = config[k];
+    });
+    if (typeof targetBase.print_settings_id === "string") result.print_settings_id = targetBase.print_settings_id;
+    const projectCount = [].concat(config.filament_colour || []).length;
+    const profileCount = [].concat(targetBase.filament_colour || []).length;
+    if (!projectCount || !profileCount) return result;
+    const projectTypes = [].concat(config.filament_type || []);
+    const targetType = [].concat(targetBase.filament_type || [])[0];
+    Object.keys(targetBase).forEach(function (k) {
+      const value = targetBase[k];
+      const isFilamentOption =
+        (k.indexOf("filament_") === 0 && PROJECT_FILAMENT_FIELDS.indexOf(k) === -1) ||
+        TARGET_FILAMENT_OPTIONS.indexOf(k) !== -1 ||
+        FILAMENT_PRESET_IDENTITY.indexOf(k) !== -1;
+      if (!isFilamentOption || !Array.isArray(value) || value.length !== profileCount) return;
+      if (!Array.isArray(config[k]) || config[k].length !== projectCount) return;
+      const identity = FILAMENT_PRESET_IDENTITY.indexOf(k) !== -1;
+      result[k] = config[k].map(function (original, i) {
+        return identity || projectTypes[i] === targetType ? value[0] : original;
+      });
+    });
+    return result;
+  }
+
+  // Tira do projeto as opções que o perfil de destino não tem (de uma versão
+  // mais nova do fatiador de origem, por exemplo). `keep` lista as que ficam
+  // mesmo assim. Devolve uma cópia.
+  function pruneToProfile(config, targetBase, keep) {
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(targetBase, k) || (keep || []).indexOf(k) !== -1) result[k] = config[k];
+    });
+    return result;
+  }
+
   // Agrupa índices de triângulo por chapa, numa única varredura de
   // `triangleOrigins` (formato `{path, objectId, rootObjectId, localIndex}`
   // por triângulo, ver resolveObjectTriangles/extractTriangles3MF). Pra cada
@@ -1543,6 +1650,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     adjustNozzleVariants: adjustNozzleVariants,
     adjustFlushPerNozzle: adjustFlushPerNozzle,
     fillMissingFromProfile: fillMissingFromProfile,
+    applyTargetFilamentPresets: applyTargetFilamentPresets,
+    pruneToProfile: pruneToProfile,
     footprintsByPlate: footprintsByPlate,
     placeTowers: placeTowers,
     mapMeshCopies: mapMeshCopies,
