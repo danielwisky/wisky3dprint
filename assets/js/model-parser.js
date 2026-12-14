@@ -1,17 +1,17 @@
 window.Wisky3D = window.Wisky3D || {};
 
-// Suporte a Node.js: carrega DOMParser do @xmldom se disponível (testes)
+// Node.js support: loads DOMParser from @xmldom when available (tests)
 if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
   try {
     window.DOMParser = require("@xmldom/xmldom").DOMParser;
   } catch (e) {
-    // Ignorar se @xmldom não estiver instalado
+    // Ignore if @xmldom is not installed
   }
 }
 
 (function () {
   // ---------------------------------------------------------------------------
-  // BLOCO: Parsing de modelos 3D (STL/3MF): volume, bounding box e densidade
+  // BLOCK: 3D model parsing (STL/3MF): volume, bounding box and density
   // ---------------------------------------------------------------------------
 
   function signedVolumeOfTriangle(p1, p2, p3) {
@@ -45,9 +45,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return 0.5 * Math.sqrt(cx * cx + cy * cy + cz * cz);
   }
 
-  // Área de superfície da malha (soma das áreas dos triângulos), usada pra
-  // estimar o volume das paredes (casca), já que o volume total sozinho não
-  // diferencia "parede sólida" de "miolo em infill".
+  // Surface area of the mesh (sum of the triangle areas), used to estimate the
+  // volume of the walls (shell), since the total volume alone does not tell a
+  // "solid wall" from an "infill core".
   function computeMeshAreaMm2(triangles) {
     let total = 0;
     for (let i = 0; i < triangles.length; i++) {
@@ -132,12 +132,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return n;
   }
 
-  // Quantos triângulos o STL tem, sem montar a malha: no binário vem no
-  // cabeçalho; no ASCII, um por "endfacet".
+  // How many triangles the STL has, without building the mesh: in binary it is
+  // in the header; in ASCII, one per "endfacet".
   function countTrianglesSTL(buffer) {
     if (detectBinarySTL(buffer)) return new DataView(buffer).getUint32(80, true);
-    // Direto nos bytes: decodificar para texto aqui e de novo no parseSTL
-    // dobraria a memória de um STL ASCII grande.
+    // Straight on the bytes: decoding to text here and again in parseSTL would
+    // double the memory of a large ASCII STL.
     const bytes = new Uint8Array(buffer);
     const target = [101, 110, 100, 102, 97, 99, 101, 116]; // "endfacet"
     let n = 0;
@@ -153,12 +153,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return n;
   }
 
-  // Quantos <triangle> há nos .model do pacote, sem interpretar o XML nem
-  // montar a malha, para recusar modelos grandes demais antes de alocar
-  // milhões de arrays. É uma estimativa: um objeto usado por dois <item>
-  // conta uma vez só. Lê um arquivo por vez para não manter todos os textos
-  // em memória ao mesmo tempo. `rootXmlText`/`rootPath` (opcionais): o
-  // 3dmodel.model raiz já lido, contado sem descompactar de novo.
+  // How many <triangle> there are in the package's .model files, without
+  // parsing the XML or building the mesh, to refuse models that are too large
+  // before allocating millions of arrays. It is an estimate: an object used by
+  // two <item> counts only once. Reads one file at a time so as not to keep
+  // every text in memory at once. `rootXmlText`/`rootPath` (optional): the root
+  // 3dmodel.model already read, counted without decompressing it again.
   function countTriangles3MF(zip, rootXmlText, rootPath) {
     function count(text) {
       return countOccurrences(text, "<triangle ") + countOccurrences(text, "<triangle/");
@@ -187,10 +187,10 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     t: [0, 0, 0]
   };
 
-  // Fator pra converter a unidade declarada no <model unit="..."> pra mm.
-  // Fatiadores (Bambu/Orca) sempre gravam em mm, mas o padrão 3MF permite
-  // outras unidades. Sem isso, um arquivo em "centimeter" sairia com
-  // volume/peso 1000x menor que o real.
+  // Factor to convert the unit declared in <model unit="..."> to mm. Slicers
+  // (Bambu/Orca) always write in mm, but the 3MF standard allows other units.
+  // Without this, a file in "centimeter" would come out with a volume/weight
+  // 1000x smaller than the real one.
   const UNIT_TO_MM = { micron: 0.001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 };
 
   function parseTransformAttr(str) {
@@ -229,9 +229,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     ];
   }
 
-  // Compõe transform pai + filho: aplica o filho primeiro (espaço local do
-  // componente), depois o pai (acumulado até aqui). É como o 3MF encadeia
-  // transforms de <item> e <component> aninhados.
+  // Composes parent + child transform: applies the child first (the component's
+  // local space), then the parent (accumulated so far). This is how 3MF chains
+  // the transforms of nested <item> and <component>.
   function composeTransform(parent, child) {
     const M = matMul3(parent.M, child.M);
     const pmt = matVec3(parent.M, child.t);
@@ -266,10 +266,10 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return out;
   }
 
-  // Carrega (com cache por path) o XML de um arquivo externo do pacote 3MF
-  // referenciado por um atributo p:path (de <component> ou, no root model, do
-  // próprio <item> de <build> — usado por fatiadores como Bambu Studio/Orca
-  // quando cada object/chapa vive no seu próprio arquivo sob 3D/Objects/).
+  // Loads (cached by path) the XML of an external file of the 3MF package
+  // referenced by a p:path attribute (of a <component> or, in the root model,
+  // of the <build> <item> itself, used by slicers such as Bambu Studio/Orca
+  // when each object/plate lives in its own file under 3D/Objects/).
   function loadExternalDoc(zip, docCache, path) {
     const normalizedPath = path.replace(/^\//, "");
     let docPromise = docCache[normalizedPath];
@@ -315,26 +315,25 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return bbox;
   }
 
-  // Travessia recursiva de um <object> do 3MF (mesh direta e/ou <components>
-  // apontando pra outros objects, no mesmo arquivo ou em arquivos externos via
-  // p:path, padrão usado por fatiadores como Bambu Studio/Orca em modelos
-  // multi-peça), compartilhada entre resolveObjectGeometry (só agrega
-  // volume/área/bbox) e resolveObjectTriangles (retém os triângulos de
-  // verdade, pra ferramenta de colorir). Pra cada mesh-folha encontrada,
-  // chama `onMesh(leafTriangles, localIndices, meshBbox, path, objectId,
-  // rootObjectId)` com os triângulos já com transform acumulado aplicado;
-  // quem chamou decide o que fazer com eles (somar agregados ou empilhar num
-  // array de saída). `path` é o arquivo (dentro do zip) de onde o object
-  // desse nível veio, repassado como está pra components locais e trocado
-  // pelo p:path resolvido pra components externos. `rootObjectId` é o
-  // objectid do build item de nível topo (o que aparece em <build><item>),
-  // constante ao longo de toda a recursão por <components> — diferente de
-  // `objectId`, que muda a cada nível e no leaf é o do object que de fato
-  // contém a <mesh>. Precisamos dos dois porque model_settings.config
-  // (chapas) referencia o build item de topo, enquanto a exportação
-  // (ThreeMFWriter) precisa do objectId do object-folha pra achar o
-  // <triangle> exato a recolorir. `ignoredComponents` (Set de objectid,
-  // opcional) vale só para os <component> deste nível: ver
+  // Recursive traversal of a 3MF <object> (a direct mesh and/or <components>
+  // pointing to other objects, in the same file or in external files via
+  // p:path, the pattern used by slicers such as Bambu Studio/Orca in multi-part
+  // models), shared by resolveObjectGeometry (only aggregates volume/area/bbox)
+  // and resolveObjectTriangles (keeps the actual triangles, for the coloring
+  // tool). For each leaf mesh found, calls `onMesh(leafTriangles, localIndices,
+  // meshBbox, path, objectId, rootObjectId)` with the triangles already
+  // transformed by the accumulated transform; the caller decides what to do
+  // with them (add up aggregates or push into an output array). `path` is the
+  // file (inside the zip) the object of this level came from, passed along as
+  // is to local components and replaced by the resolved p:path for external
+  // components. `rootObjectId` is the objectid of the top-level build item (the
+  // one that appears in <build><item>), constant throughout the whole recursion
+  // through <components>, unlike `objectId`, which changes at every level and,
+  // on the leaf, is the one of the object that actually contains the <mesh>. We
+  // need both because model_settings.config (plates) references the top-level
+  // build item, while the export (ThreeMFWriter) needs the leaf object's
+  // objectId to find the exact <triangle> to recolor. `ignoredComponents` (Set
+  // of objectid, optional) applies only to the <component> of this level: see
   // parseNonSolidParts.
   function resolveObjectRecursive(
     zip,
@@ -414,13 +413,13 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return Promise.all(promises);
   }
 
-  // Só agrega volume/área/bbox (soma o volume de cada mesh-folha em módulo,
-  // pra não zerar o total quando um componente vem espelhado, transform com
-  // determinante negativo, comum em peças simétricas). Não retém os
-  // triângulos resolvidos em memória, porque modelos reais multi-peça (ex:
-  // miniaturas Bambu Studio) podem passar de 3-4 milhões de triângulos e
-  // manter tudo em arrays de arrays estouraria memória no navegador sem
-  // necessidade (só usamos os agregados).
+  // Only aggregates volume/area/bbox (adds up the volume of each leaf mesh in
+  // absolute value, so the total does not cancel out when a component comes
+  // mirrored, a transform with a negative determinant, common in symmetric
+  // parts). Does not keep the resolved triangles in memory, because real
+  // multi-part models (e.g. Bambu Studio miniatures) can exceed 3-4 million
+  // triangles and keeping everything in arrays of arrays would blow up browser
+  // memory for no reason (we only use the aggregates).
   function resolveObjectGeometry(zip, docCache, doc, objectId, accumTransform, ignoredComponents) {
     let triangleCount = 0;
     let volumeMm3 = 0;
@@ -451,15 +450,14 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     });
   }
 
-  // Bambu Studio e derivados guardam em model_settings.config o tipo de cada
-  // parte de um objeto (<object id> com <part id subtype>, em que part id é o
-  // objectid do <component> do objeto no 3dmodel.model). Modificadores,
-  // partes negativas e bloqueadores/reforçadores de suporte não são
-  // impressos: somados como peça, inflavam peso, tempo e tamanho (um cubo
-  // modificador de 50 mm sobre uma peça pequena dava "não cabe na mesa").
-  // Ignorar a parte negativa em vez de subtrair o volume dela é uma
-  // aproximação. Devolve Map de objectid do objeto → Set de objectid dos
-  // componentes a ignorar, ou null.
+  // Bambu Studio and derivatives store in model_settings.config the type of
+  // each part of an object (<object id> with <part id subtype>, where part id
+  // is the objectid of the object's <component> in 3dmodel.model). Modifiers,
+  // negative parts and support blockers/enforcers are not printed: added up as
+  // a part, they inflated weight, time and size (a 50 mm modifier cube over a
+  // small part gave "does not fit on the bed"). Ignoring the negative part
+  // instead of subtracting its volume is an approximation. Returns a Map of the
+  // object's objectid → Set of objectid of the components to ignore, or null.
   function parseNonSolidParts(modelSettingsText) {
     if (!modelSettingsText || typeof DOMParser === "undefined") return null;
     try {
@@ -483,7 +481,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     }
   }
 
-  // `modelSettingsText` (opcional) é o Metadata/model_settings.config: ver
+  // `modelSettingsText` (optional) is Metadata/model_settings.config: see
   // parseNonSolidParts.
   function parse3MFPackage(zip, rootXmlText, modelSettingsText) {
     const doc = parseXmlDoc(rootXmlText);
@@ -494,8 +492,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     const buildEl = doc.getElementsByTagName("build")[0];
     const itemEls = buildEl ? directChildren(buildEl, "item") : [];
 
-    // Sem <build>/<item> (raro): trata cada <object> de nível topo como se
-    // fosse um item, sem transform.
+    // No <build>/<item> (rare): treats each top-level <object> as if it were an
+    // item, with no transform.
     const items = itemEls.length
       ? itemEls
       : Array.prototype.map.call(doc.getElementsByTagName("object"), function (o) {
@@ -515,15 +513,15 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     const promises = items.map(function (item) {
       const transform = parseTransformAttr(item.getAttribute("transform"));
       const objectId = item.getAttribute("objectid");
-      // 3MF Production Extension: <item> também pode apontar pra um arquivo
-      // externo via p:path (padrão do Bambu Studio/Orca pra separar cada
-      // object/chapa em 3D/Objects/*.model), não só <component> (ver
-      // resolveObjectRecursive). Sem isso, o objectId do item era buscado só
-      // no doc raiz e, se coincidisse por acaso com outro object definido
-      // ali, a geometria errada (de outra chapa) era resolvida.
+      // 3MF Production Extension: <item> can also point to an external file via
+      // p:path (the Bambu Studio/Orca pattern to separate each object/plate
+      // into 3D/Objects/*.model), not only <component> (see
+      // resolveObjectRecursive). Without this, the item's objectId was looked
+      // up only in the root doc and, if it happened to match another object
+      // defined there, the wrong geometry (from another plate) was resolved.
       const itemPath = item.getAttribute("p:path");
-      // Os ids de model_settings.config são os do 3dmodel.model raiz: um item
-      // com p:path aponta para um id de outro arquivo.
+      // The ids in model_settings.config are those of the root 3dmodel.model:
+      // an item with p:path points to an id in another file.
       const ignored = nonSolidParts && !itemPath ? nonSolidParts.get(objectId) : undefined;
       if (itemPath) {
         const external = loadExternalDoc(zip, docCache, itemPath);
@@ -561,12 +559,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
         volumeMm3: volumeMm3 * scale * scale * scale,
         areaMm2: areaMm2 * scale * scale,
         bbox: scaleBBox(bbox),
-        // bbox de cada item de nível topo (build item), na ordem de `items`.
-        // Usado pra separar por chapa/plate em arquivos multi-plate (ver
-        // converter-3mf.js), já que o bbox combinado acima soma objetos que
-        // na real impressora nunca ficam juntos na mesma mesa.
-        // `position` é a translação do item: a mesma que repositionByPlate
-        // usa para achar a célula da grade.
+        // bbox of each top-level item (build item), in the order of `items`.
+        // Used to split by plate in multi-plate files (see converter-3mf.js),
+        // since the combined bbox above adds up objects that on the real
+        // printer never sit together on the same bed.
+        // `position` is the item's translation: the same one repositionByPlate
+        // uses to find the grid cell.
         items: results.map(function (r, i) {
           return {
             objectId: objectIds[i],
@@ -578,18 +576,18 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     });
   }
 
-  // Mesma travessia de <object>/<components> do resolveObjectGeometry acima
-  // (resolveObjectRecursive), mas guardando os triângulos (com transform já
-  // aplicado) em vez de só agregados. Usado pela ferramenta de colorir, que
-  // precisa da malha de verdade pra pintar, não só volume/bbox.
-  // `outOrigins` acompanha `outTriangles` índice a índice com {path,
-  // objectId, rootObjectId, localIndex}. localIndex é a posição do triângulo
-  // dentro do <triangles> original daquele object/arquivo; `objectId` é o
-  // object-folha (usado na exportação pra reabrir o pacote 3MF original e
-  // escrever a cor de volta no <triangle> exato de onde veio); `rootObjectId`
-  // é o objectid do build item de nível topo (usado pra casar o triângulo com
-  // a chapa/plate a que pertence, ver mapTrianglesToPlates) — os dois
-  // divergem quando o object de topo é montado via <components> aninhados.
+  // Same <object>/<components> traversal as resolveObjectGeometry above
+  // (resolveObjectRecursive), but keeping the triangles (with the transform
+  // already applied) instead of just aggregates. Used by the coloring tool,
+  // which needs the real mesh to paint, not only volume/bbox.
+  // `outOrigins` follows `outTriangles` index by index with {path, objectId,
+  // rootObjectId, localIndex}. localIndex is the position of the triangle
+  // inside the original <triangles> of that object/file; `objectId` is the leaf
+  // object (used on export to reopen the original 3MF package and write the
+  // color back into the exact <triangle> it came from); `rootObjectId` is the
+  // objectid of the top-level build item (used to match the triangle to the
+  // plate it belongs to, see mapTrianglesToPlates). The two diverge when the
+  // top-level object is assembled via nested <components>.
   function resolveObjectTriangles(
     zip,
     docCache,
@@ -626,16 +624,15 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     );
   }
 
-  // Extrai a malha de um pacote 3MF já aberto (JSZip) como array de
-  // triângulos no mesmo formato de parseSTL. Resolve build items,
-  // components aninhados e arquivos externos (p:path), e converte pra mm de
-  // acordo com o <model unit="...">. `rootPath` é o caminho do próprio
-  // 3dmodel.model dentro do zip, usado como origem de quem não vem de
-  // component externo. Retorna também `origins` (ver resolveObjectTriangles),
-  // usado na exportação pra editar o pacote original em vez de recriá-lo.
-  // Com `modelSettingsText`, modificadores e bloqueadores de suporte ficam de
-  // fora: não são impressos, então não há o que pintar (ver
-  // parseNonSolidParts).
+  // Extracts the mesh from an already opened 3MF package (JSZip) as an array of
+  // triangles in the same format as parseSTL. Resolves build items, nested
+  // components and external files (p:path), and converts to mm according to
+  // <model unit="...">. `rootPath` is the path of the 3dmodel.model itself
+  // inside the zip, used as the origin of whatever does not come from an
+  // external component. Also returns `origins` (see resolveObjectTriangles),
+  // used on export to edit the original package instead of recreating it. With
+  // `modelSettingsText`, modifiers and support blockers are left out: they are
+  // not printed, so there is nothing to paint (see parseNonSolidParts).
   function extractTriangles3MF(zip, rootXmlText, rootPath, modelSettingsText) {
     const doc = parseXmlDoc(rootXmlText);
     const nonSolidParts = parseNonSolidParts(modelSettingsText);
@@ -659,12 +656,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     const promises = items.map(function (item) {
       const transform = parseTransformAttr(item.getAttribute("transform"));
       const objectId = item.getAttribute("objectid");
-      // Mesmo caso de parse3MFPackage: <item> do build raiz também pode
-      // apontar pra um arquivo externo via p:path (objeto/chapa que vive em
-      // 3D/Objects/*.model em vez de dentro do 3dmodel.model raiz). Sem
-      // tratar isso aqui, os triângulos (e o `path` guardado em origins, que
-      // a exportação usa pra reabrir e repintar o arquivo certo) vinham do
-      // doc/arquivo errado.
+      // Same case as parse3MFPackage: the root build <item> can also point to
+      // an external file via p:path (an object/plate that lives in
+      // 3D/Objects/*.model instead of inside the root 3dmodel.model). Without
+      // handling it here, the triangles (and the `path` stored in origins,
+      // which the export uses to reopen and repaint the right file) came from
+      // the wrong doc/file.
       const itemPath = item.getAttribute("p:path");
       if (itemPath) {
         const external = loadExternalDoc(zip, docCache, itemPath);
@@ -688,9 +685,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
 
     return Promise.all(promises).then(function () {
       if (scale !== 1) {
-        // Triângulos vizinhos compartilham o mesmo array de vértice: sem
-        // marcar os já escalados, cada vértice seria multiplicado uma vez
-        // por triângulo que o usa.
+        // Neighboring triangles share the same vertex array: without marking
+        // the ones already scaled, each vertex would be multiplied once per
+        // triangle that uses it.
         const scaled = new Set();
         triangles.forEach(function (tri) {
           tri.forEach(function (p) {
@@ -706,29 +703,29 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     });
   }
 
-  // Acha o 3dmodel.model dentro de um pacote 3MF (JSZip já carregado). Tenta
-  // primeiro o caminho padrão (3D/3dmodel.model); alguns pacotes de terceiros
-  // usam outro caminho, daí o fallback por nome de arquivo em qualquer pasta.
+  // Finds the 3dmodel.model inside a 3MF package (JSZip already loaded). Tries
+  // the standard path first (3D/3dmodel.model); some third-party packages use
+  // another path, hence the fallback by file name in any folder.
   function findRootModel(zip) {
     let files = zip.file(/(^|\/)3D\/3dmodel\.model$/i);
     if (!files.length) files = zip.file(/3dmodel\.model$/i);
     return files.length ? files[0] : null;
   }
 
-  // Acha um arquivo de Metadata/ pelo nome (ex.: "project_settings.config"),
-  // em qualquer subpasta do pacote. Ancorado no início do nome do arquivo
-  // (precedido só por "/" ou início da string) para não casar por engano com
-  // um arquivo tipo "meuproject_settings.config".
+  // Finds a Metadata/ file by name (e.g. "project_settings.config"), in any
+  // subfolder of the package. Anchored at the start of the file name (preceded
+  // only by "/" or the start of the string) so it does not match by mistake a
+  // file like "myproject_settings.config".
   function findUniqueFile(zip, fileName) {
     const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const files = zip.file(new RegExp("(^|/)" + escaped + "$", "i"));
     return files.length ? files[0] : null;
   }
 
-  // Baixa um blob como arquivo, revogando a URL temporária logo depois. O
-  // setTimeout (em vez de revogar na hora) evita cortar o download em
-  // navegadores que só começam a gravar o arquivo de fato um instante depois
-  // do clique sintético.
+  // Downloads a blob as a file, revoking the temporary URL right after. The
+  // setTimeout (instead of revoking immediately) avoids cutting the download
+  // short in browsers that only start actually writing the file a moment after
+  // the synthetic click.
   function downloadBlob(blob, fileName) {
     const a = document.createElement("a");
     const url = URL.createObjectURL(blob);
@@ -756,14 +753,14 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     };
   }
 
-  // Um 3MF pode conter várias chapas independentes (plates), cada uma com seu
-  // próprio arranjo de peças. Sem isso, o bbox combinado de todas as chapas
-  // dava um "tamanho" maior que qualquer mesa real e gerava avisos de encaixe
-  // falsos. Lê Metadata/model_settings.config e devolve, por chapa, a lista de
-  // object_id das peças que pertencem a ela (ou null se o arquivo não tem
-  // metadados de chapa, caso de projetos com uma chapa só). Com
-  // `keepEmpty`, mesas sem peças continuam na lista (vazias), para o
-  // índice ser o da mesa, e uma mesa só também volta.
+  // A 3MF can contain several independent plates, each with its own arrangement
+  // of parts. Without this, the combined bbox of all plates gave a "size"
+  // larger than any real bed and produced false fit warnings. Reads
+  // Metadata/model_settings.config and returns, per plate, the list of
+  // object_id of the parts that belong to it (or null if the file has no plate
+  // metadata, the case of single-plate projects). With `keepEmpty`, beds
+  // without parts stay in the list (empty), so the index is the bed's, and a
+  // single bed is also returned.
   function parsePlateAssignments(modelSettingsText, keepEmpty) {
     if (!modelSettingsText || typeof DOMParser === "undefined") return null;
     try {
@@ -793,9 +790,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     }
   }
 
-  // Junta o bbox dos itens (retornados por parse3MFPackage) de acordo com a
-  // lista de object_id de cada chapa, gerando um bbox por chapa em vez de um
-  // bbox único pra todo o arquivo.
+  // Merges the bbox of the items (returned by parse3MFPackage) according to the
+  // object_id list of each plate, producing one bbox per plate instead of a
+  // single bbox for the whole file.
   function calculatePlates(items, plateAssignments) {
     if (!plateAssignments || !items) return null;
     const plates = plateAssignments
@@ -803,7 +800,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
         let bbox = null;
         items.forEach(function (item) {
           if (ids.indexOf(item.objectId) !== -1) {
-            // Mescla o bbox do item com o bbox acumulado da chapa
+            // Merges the item's bbox into the plate's accumulated bbox
             if (!bbox) bbox = item.bbox;
             else if (item.bbox) bbox = mergeBBox(bbox, item.bbox);
           }
@@ -816,9 +813,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return plates.length > 1 ? plates : null;
   }
 
-  // Retângulo {x0, x1, y0, y1} que contém os pontos de uma lista de "XxY"
-  // (cada item pode ter vários pontos separados por vírgula, como no
-  // extruder_printable_area). null sem nenhum ponto válido.
+  // Rectangle {x0, x1, y0, y1} that contains the points of a list of "XxY"
+  // (each item can have several points separated by commas, as in
+  // extruder_printable_area). null with no valid point.
   function pointBounds(points) {
     const xs = [];
     const ys = [];
@@ -842,8 +839,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     };
   }
 
-  // Centro e passo da grade de mesas a partir do printable_area do perfil
-  // (lista de "XxY", ex.: ["0x0","256x0","256x256","0x256"]).
+  // Center and step of the bed grid from the profile's printable_area (list of
+  // "XxY", e.g. ["0x0","256x0","256x256","0x256"]).
   function plateGrid(printableArea) {
     if (!Array.isArray(printableArea)) return null;
     const m = pointBounds(printableArea);
@@ -860,9 +857,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     };
   }
 
-  // Célula (coluna, linha) da grade da origem em que está o ponto (x, y) e o
-  // deslocamento [dx, dy] que o leva para a mesma célula no destino,
-  // mantendo o afastamento do centro da mesa (ver repositionByPlate).
+  // Cell (column, row) of the origin grid where the point (x, y) is, and the
+  // offset [dx, dy] that takes it to the same cell in the target, keeping the
+  // distance from the bed center (see repositionByPlate).
   function targetCell(x, y, a, b) {
     const column = Math.round((x - a.cx) / a.stepX);
     const row = Math.round((y - a.cy) / a.stepY);
@@ -874,15 +871,15 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     };
   }
 
-  // Bambu Studio e os fatiadores derivados (QIDI, Orca, Creality Print...)
-  // guardam a mesa k de um projeto numa célula de uma grade com passo de 1,2 ×
-  // a largura e 1,2 × a profundidade da mesa da impressora (as linhas crescem
-  // para Y negativo). Com mesas de tamanhos diferentes, manter as coordenadas
-  // da origem tira as peças das mesas 2+ da célula delas e o fatiador de
-  // destino junta tudo na mesa 1 ou recusa o arquivo. Cada <item> do <build>
-  // vai para a mesma célula no destino, mantendo o afastamento do centro da
-  // mesa; com uma mesa só a peça fica centralizada como estava na origem.
-  // Devolve null quando falta a área de uma das mesas.
+  // Bambu Studio and derived slicers (QIDI, Orca, Creality Print...) store bed
+  // k of a project in a cell of a grid whose step is 1.2 × the printer bed's
+  // width and 1.2 × its depth (rows grow toward negative Y). With beds of
+  // different sizes, keeping the origin coordinates takes the parts of beds 2+
+  // out of their cell and the target slicer piles everything onto bed 1 or
+  // refuses the file. Each <item> of the <build> goes to the same cell in the
+  // target, keeping the distance from the bed center; with a single bed the
+  // part stays centered as it was in the origin. Returns null when the area of
+  // one of the beds is missing.
   function repositionByPlate(modelText, sourcePrintableArea, targetPrintableArea) {
     const a = plateGrid(sourcePrintableArea);
     const b = plateGrid(targetPrintableArea);
@@ -899,12 +896,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     });
   }
 
-  // Pegada [x0, y0, x1, y1] de cada item no destino, em coordenadas da mesa
-  // dele, agrupada por mesa. `items` são os de parse3MFPackage (bbox global e
-  // posição na origem), `plates` a lista de object_id por mesa de
-  // parsePlateAssignments com keepEmpty (null: tudo na mesa 1). A pegada
-  // anda o mesmo que repositionByPlate anda o item, e perde a célula da
-  // grade do destino.
+  // Footprint [x0, y0, x1, y1] of each item in the target, in its bed's
+  // coordinates, grouped by bed. `items` are those from parse3MFPackage (global
+  // bbox and position in the origin), `plates` is the object_id list per bed
+  // from parsePlateAssignments with keepEmpty (null: everything on bed 1). The
+  // footprint moves the same amount repositionByPlate moves the item, and loses
+  // the target grid cell.
   function footprintsByPlate(items, plates, sourcePrintableArea, targetPrintableArea, plateCount) {
     const a = plateGrid(sourcePrintableArea);
     const b = plateGrid(targetPrintableArea);
@@ -934,18 +931,18 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return byPlate;
   }
 
-  // Torre de purga (wipe_tower_x/y, uma por mesa, em coordenadas da mesa).
-  // Nem a posição em que o autor deixou a torre nem a de fábrica do destino
-  // servem sempre: conferido no CLI dos fatiadores, a de fábrica cai fora da
-  // mesa ou na faixa que só um bico alcança (H2D, P1S) e a do autor encosta
-  // nas peças. Em cada mesa a torre vai para o primeiro lugar livre entre a
-  // do autor (com o deslocamento das peças) e a de fábrica, ou, se nenhuma
-  // servir, para o ponto livre mais perto da do autor. Livre = dentro da mesa
-  // com margem, fora das áreas proibidas do perfil (bed_exclude_area,
-  // wrapping_exclude_area) e da faixa que só um bico alcança
-  // (extruder_printable_area), e longe das peças. A torre ocupa até 40 mm de
-  // profundidade e a largura configurada, girada pelo
-  // wipe_tower_rotation_angle (medido no G-code dos fatiadores).
+  // Wipe tower (wipe_tower_x/y, one per bed, in bed coordinates). Neither the
+  // position where the author left the tower nor the target's factory one
+  // always works: checked in the slicers' CLI, the factory one falls outside
+  // the bed or in the strip only one nozzle reaches (H2D, P1S) and the author's
+  // one touches the parts. On each bed the tower goes to the first free place
+  // between the author's (with the parts' offset) and the factory one, or, if
+  // neither works, to the free point closest to the author's. Free = inside the
+  // bed with a margin, outside the profile's forbidden areas (bed_exclude_area,
+  // wrapping_exclude_area) and the strip only one nozzle reaches
+  // (extruder_printable_area), and away from the parts. The tower takes up to
+  // 40 mm of depth and the configured width, rotated by
+  // wipe_tower_rotation_angle (measured in the slicers' G-code).
   const TOWER = { side: 40, margin: 6, clearance: 6, step: 5 };
 
   function firstNumber(value) {
@@ -961,10 +958,10 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
         m = { x0: Math.max(m.x0, e.x0), x1: Math.min(m.x1, e.x1), y0: Math.max(m.y0, e.y0), y1: Math.min(m.y1, e.y1) };
     });
     if (!(m.x1 > m.x0 && m.y1 > m.y0)) return null;
-    // A lista pode trazer vários retângulos emendados num contorno só, de 4
-    // em 4 pontos, com trechos de largura zero entre eles (Qidi X-Max 4: 4
-    // cantos; Anycubic Kobra 3: 4 bordas). Retângulo com metade da mesa ou
-    // mais é o contorno, não uma área proibida.
+    // The list can bring several rectangles joined into a single outline, 4
+    // points at a time, with zero-width stretches between them (Qidi X-Max 4: 4
+    // corners; Anycubic Kobra 3: 4 edges). A rectangle with half the bed or
+    // more is the outline, not a forbidden area.
     const forbidden = [];
     const plateArea = (m.x1 - m.x0) * (m.y1 - m.y0);
     ["bed_exclude_area", "wrapping_exclude_area"].forEach(function (field) {
@@ -981,8 +978,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return { lim: m, forbidden: forbidden };
   }
 
-  // Retângulo que a torre ocupa em relação a (wipe_tower_x, wipe_tower_y),
-  // girado no sentido anti-horário como no fatiador.
+  // Rectangle the tower occupies relative to (wipe_tower_x, wipe_tower_y),
+  // rotated counterclockwise as in the slicer.
   function towerFootprint(config) {
     const width = Math.max(TOWER.side, firstNumber(config.prime_tower_width) || 0);
     const angle = ((firstNumber(config.wipe_tower_rotation_angle) || 0) * Math.PI) / 180;
@@ -1025,12 +1022,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
         return [c[0] - F, c[1] - F, c[2] + F, c[3] + F];
       })
       .concat(region.forbidden);
-    // posições (x, y) em que a torre inteira, com a margem, fica na mesa
+    // positions (x, y) where the whole tower, with the margin, fits on the bed
     const xMin = lim.x0 - t[0] + M,
       xMax = lim.x1 - t[2] - M;
     const yMin = lim.y0 - t[1] + M,
       yMax = lim.y1 - t[3] - M;
-    // área da torre (com a margem) em cima de peças ou de áreas proibidas
+    // tower area (with the margin) over parts or forbidden areas
     function overlap(x, y) {
       let total = 0;
       for (let i = 0; i < obstacles.length; i++) {
@@ -1048,7 +1045,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     for (let k = 0; k < valid.length; k++) {
       if (isFree(valid[k][0], valid[k][1])) return valid[k];
     }
-    // o ponto livre mais perto da referência; mesa cheia: o que menos cobre
+    // the free point closest to the reference; full bed: the one that covers
+    // the least
     const ref = valid[0] || [xMin, yMax];
     let best = null,
       minOverlap = Infinity,
@@ -1065,7 +1063,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
       }
     }
     if (best) return best;
-    // mesa menor que a torre: fica na referência, só puxada para dentro
+    // bed smaller than the tower: stays at the reference, just pulled inside
     if (!valid.length) return null;
     return [
       Math.min(Math.max(ref[0], xMin), Math.max(xMin, xMax)),
@@ -1073,12 +1071,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     ];
   }
 
-  // `sourceConfig` é o project_settings.config original (torre do autor, mesa
-  // de origem), `targetConfig` o já convertido (mesa, áreas e bicos do
-  // destino, torre configurada no processo), `targetBase` o perfil de
-  // destino (torre de fábrica) e `footprints` o de footprintsByPlate. Devolve null
-  // sem torre: desligada ou com um filamento só, não há troca e o fatiador
-  // não a imprime.
+  // `sourceConfig` is the original project_settings.config (author's tower,
+  // source bed), `targetConfig` the already converted one (bed, areas and
+  // nozzles of the target, tower configured in the process), `targetBase` the
+  // target profile (factory tower) and `footprints` the one from
+  // footprintsByPlate. Returns null without a tower: turned off or with a
+  // single filament, there is no change and the slicer does not print it.
   function placeTowers(sourceConfig, targetConfig, targetBase, footprints) {
     const enabled =
       String([].concat(targetConfig.enable_prime_tower == null ? "1" : targetConfig.enable_prime_tower)[0]) !== "0";
@@ -1093,8 +1091,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     let factory = [firstNumber(targetBase.wipe_tower_x), firstNumber(targetBase.wipe_tower_y)];
     if (isNaN(factory[0]) || isNaN(factory[1])) factory = null;
 
-    // Sem lugar calculado (região da torre inválida no perfil), a torre só
-    // acompanha as peças, como em repositionTowers.
+    // With no computed place (invalid tower region in the profile), the tower
+    // just follows the parts, as in repositionTowers.
     const simple = repositionTowers(sourceConfig, sourceConfig.printable_area, targetConfig.printable_area);
     const simpleX = [].concat(simple.wipe_tower_x),
       simpleY = [].concat(simple.wipe_tower_y);
@@ -1113,10 +1111,10 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     };
   }
 
-  // A posição da torre de purga (wipe_tower_x/y, uma por mesa, em
-  // coordenadas da própria mesa) acompanha o deslocamento que
-  // repositionByPlate dá às peças, para não cair em cima delas, e é
-  // limitada à mesa de destino. Devolve null sem torre ou sem área de mesa.
+  // The wipe tower position (wipe_tower_x/y, one per bed, in the bed's own
+  // coordinates) follows the offset repositionByPlate gives the parts, so it
+  // does not land on them, and is clamped to the target bed. Returns null
+  // without a tower or without a bed area.
   function repositionTowers(config, sourcePrintableArea, targetPrintableArea) {
     const a = plateGrid(sourcePrintableArea);
     const b = plateGrid(targetPrintableArea);
@@ -1141,8 +1139,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     };
   }
 
-  // Opções de processo que o Bambu Studio grava com um valor por variante de
-  // bico (print_extruder_variant).
+  // Process options Bambu Studio writes with one value per nozzle variant
+  // (print_extruder_variant).
   const PROCESS_OPTIONS_PER_VARIANT = [
     "bridge_speed",
     "default_acceleration",
@@ -1185,7 +1183,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     "vertical_shell_speed"
   ];
 
-  // Opções de filamento por variante de bico sem o prefixo filament_.
+  // Per-nozzle-variant filament options without the filament_ prefix.
   const FILAMENT_OPTIONS_PER_VARIANT = [
     "long_retractions_when_ec",
     "nozzle_temperature",
@@ -1196,8 +1194,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     "volumetric_speed_coefficients"
   ];
 
-  // Mapa de filamento por bico do Bambu Studio (H2D, H2C), sem sentido numa
-  // impressora que não os tem.
+  // Bambu Studio's per-nozzle filament map (H2D, H2C), meaningless on a printer
+  // that does not have them.
   const NOZZLE_MAPS = [
     "filament_nozzle_map",
     "filament_volume_map",
@@ -1205,14 +1203,14 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     "enable_filament_dynamic_map"
   ];
 
-  // O Bambu Studio grava um valor por variante de bico (Standard, High
-  // Flow...) em parte das opções de filamento (filament_self_index diz de que
-  // filamento é cada valor) e de processo (um por print_extruder_variant).
-  // Com variantes que a impressora de destino não tem, o fatiador de destino
-  // não casa os filamentos com os bicos e imprime tudo no primeiro. Ficam só
-  // os valores das variantes do destino (ou o primeiro de cada filamento),
-  // como o fatiador faz ao importar o projeto, no formato do perfil de
-  // destino. Devolve uma cópia de `config`.
+  // Bambu Studio writes one value per nozzle variant (Standard, High Flow...)
+  // in part of the filament options (filament_self_index says which filament
+  // each value belongs to) and of the process options (one per
+  // print_extruder_variant). With variants the target printer does not have,
+  // the target slicer does not match the filaments to the nozzles and prints
+  // everything on the first one. Only the values of the target's variants (or
+  // the first of each filament) are kept, as the slicer does when importing the
+  // project, in the target profile's format. Returns a copy of `config`.
   function adjustNozzleVariants(config, targetBase) {
     const adjusted = {};
     Object.keys(config).forEach(function (k) {
@@ -1225,8 +1223,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return adjusted;
   }
 
-  // filament_map aponta cada filamento para um extrusor (1, 2...); os que
-  // o destino não tem vão para o primeiro.
+  // filament_map points each filament to an extruder (1, 2...); the ones the
+  // target does not have go to the first.
   function clampFilamentMap(adjusted, targetBase) {
     const extruderCount = [].concat(targetBase.nozzle_diameter || []).length;
     if (Array.isArray(adjusted.filament_map) && extruderCount) {
@@ -1236,9 +1234,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     }
   }
 
-  // Um valor por print_extruder_variant: escolhe, para cada variante do
-  // destino, o índice da origem com a mesma variante (e o mesmo extrusor,
-  // quando os dois lados informam print_extruder_id).
+  // One value per print_extruder_variant: picks, for each target variant, the
+  // origin index with the same variant (and the same extruder, when both sides
+  // report print_extruder_id).
   function adjustProcessVariants(adjusted, config, targetBase) {
     const pev = config.print_extruder_variant;
     const pid = config.print_extruder_id;
@@ -1278,8 +1276,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     }
   }
 
-  // filament_self_index diz de que filamento é cada valor. Ficam os valores
-  // das variantes do destino, ou o primeiro de cada filamento.
+  // filament_self_index says which filament each value belongs to. The values
+  // of the target's variants are kept, or the first of each filament.
   function adjustFilamentVariants(adjusted, config, targetBase) {
     const targetVariants =
       targetBase.printer_extruder_variant ||
@@ -1337,11 +1335,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     }
   }
 
-  // Com mais de um bico, flush_volumes_matrix tem uma matriz de purga
-  // (filamentos × filamentos) por bico e flush_multiplier um valor por bico.
-  // O projeto vem com a quantidade de bicos da origem; o perfil de destino diz
-  // a dele em flush_multiplier. Bicos a mais repetem a primeira matriz, como
-  // o fatiador faz ao importar o projeto. Devolve uma cópia de `config`.
+  // With more than one nozzle, flush_volumes_matrix has one flush matrix
+  // (filaments × filaments) per nozzle and flush_multiplier one value per
+  // nozzle. The project comes with the origin's number of nozzles; the target
+  // profile gives its own in flush_multiplier. Extra nozzles repeat the first
+  // matrix, as the slicer does when importing the project. Returns a copy of
+  // `config`.
   function adjustFlushPerNozzle(config, targetBase) {
     const adjusted = {};
     Object.keys(config).forEach(function (k) {
@@ -1370,13 +1369,13 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return adjusted;
   }
 
-  // Opções que o projeto de origem nem tem (só existem no fatiador de
-  // destino) vêm do perfil de destino, como numa importação manual. Sem
-  // isso, o fatiador usa os padrões genéricos dele: um projeto da Bambu
-  // aberto no Flash Studio ficava com cone da torre de purga de 30° e
-  // prime_volume 45, em vez dos 12° e 30 do perfil da Creator 5. Listas com
-  // um valor por filamento do perfil são repetidas (primeiro valor) até a
-  // quantidade de filamentos do projeto. Devolve uma cópia de `config`.
+  // Options the source project does not even have (they only exist in the
+  // target slicer) come from the target profile, as in a manual import. Without
+  // this, the slicer uses its generic defaults: a Bambu project opened in Flash
+  // Studio ended up with a 30° purge tower cone and prime_volume 45, instead of
+  // the Creator 5 profile's 12° and 30. Lists with one value per profile
+  // filament are repeated (first value) up to the project's number of
+  // filaments. Returns a copy of `config`.
   function fillMissingFromProfile(config, targetBase) {
     const filled = {};
     Object.keys(config).forEach(function (k) {
@@ -1397,8 +1396,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return filled;
   }
 
-  // Opções por filamento sem o prefixo filament_ que o perfil de destino
-  // define (as com prefixo entram todas, menos PROJECT_FILAMENT_FIELDS).
+  // Per-filament options without the filament_ prefix that the target profile
+  // defines (the prefixed ones all go in, except PROJECT_FILAMENT_FIELDS).
   const TARGET_FILAMENT_OPTIONS = [
     "activate_air_filtration",
     "additional_cooling_fan_speed",
@@ -1443,7 +1442,8 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     "volumetric_speed_coefficients"
   ];
 
-  // Por filamento, seguem o projeto: cor, tipo e mapas de bico/extrusora.
+  // Per filament, these follow the project: color, type and nozzle/extruder
+  // maps.
   const PROJECT_FILAMENT_FIELDS = [
     "filament_colour",
     "filament_type",
@@ -1456,16 +1456,16 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     "filament_diameter_map"
   ];
 
-  // Nome, ID e fabricante do preset de filamento: o do projeto (Bambu PLA
-  // Lite, GFA18...) não existe no fatiador de destino.
+  // Name, ID and vendor of the filament preset: the project's (Bambu PLA Lite,
+  // GFA18...) does not exist in the target slicer.
   const FILAMENT_PRESET_IDENTITY = ["filament_settings_id", "filament_ids", "filament_vendor", "inherits_group"];
 
-  // Faz o projeto usar os presets do perfil de destino em vez dos do
-  // fatiador de origem: o preset de processo (print_settings_id) e, por
-  // filamento, o preset genérico do destino. Cor e tipo ficam. Um filamento
-  // de tipo diferente do genérico do destino (PETG num perfil de PLA) mantém
-  // os parâmetros do projeto e só troca a identidade do preset, para não
-  // imprimir com a temperatura de outro material. Devolve uma cópia.
+  // Makes the project use the target profile's presets instead of the source
+  // slicer's: the process preset (print_settings_id) and, per filament, the
+  // target's generic preset. Color and type stay. A filament of a type
+  // different from the target's generic one (PETG on a PLA profile) keeps the
+  // project's parameters and only swaps the preset identity, so it does not
+  // print at another material's temperature. Returns a copy.
   function applyTargetFilamentPresets(config, targetBase) {
     const result = {};
     Object.keys(config).forEach(function (k) {
@@ -1493,9 +1493,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return result;
   }
 
-  // Tira do projeto as opções que o perfil de destino não tem (de uma versão
-  // mais nova do fatiador de origem, por exemplo). `keep` lista as que ficam
-  // mesmo assim. Devolve uma cópia.
+  // Removes from the project the options the target profile does not have (from
+  // a newer version of the source slicer, for example). `keep` lists the ones
+  // that stay anyway. Returns a copy.
   function pruneToProfile(config, targetBase, keep) {
     const result = {};
     Object.keys(config).forEach(function (k) {
@@ -1795,26 +1795,25 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
       );
   }
 
-  // Agrupa índices de triângulo por chapa, numa única varredura de
-  // `triangleOrigins` (formato `{path, objectId, rootObjectId, localIndex}`
-  // por triângulo, ver resolveObjectTriangles/extractTriangles3MF). Pra cada
-  // triângulo, compara o `rootObjectId` da origem (o objectid do build item
-  // de nível topo, não o do object-folha que contém a mesh) contra o
-  // `objectIds` (Set) de cada chapa em `plates` (formato `{index,
-  // objectIds}`, ver detectPlates em colorize-3mf.js) e empilha o índice do
-  // triângulo na chapa correspondente. Usar rootObjectId em vez de objectId é
-  // necessário porque model_settings.config referencia o build item de topo,
-  // enquanto peças montadas via <components> aninhados têm um objectId de
-  // leaf-mesh diferente. Um triângulo cujo rootObjectId não bate com nenhuma
-  // chapa simplesmente não entra em nenhum grupo (não deveria acontecer na
-  // prática, já que todo build item pertence a alguma chapa, mas não lança
-  // erro se acontecer).
+  // Groups triangle indices by plate, in a single pass over `triangleOrigins`
+  // (format `{path, objectId, rootObjectId, localIndex}` per triangle, see
+  // resolveObjectTriangles/extractTriangles3MF). For each triangle, compares
+  // the origin's `rootObjectId` (the objectid of the top-level build item, not
+  // that of the leaf object containing the mesh) against the `objectIds` (Set)
+  // of each plate in `plates` (format `{index, objectIds}`, see detectPlates in
+  // colorize-3mf.js) and pushes the triangle's index onto the matching plate.
+  // Using rootObjectId instead of objectId is necessary because
+  // model_settings.config references the top-level build item, while parts
+  // assembled via nested <components> have a different leaf-mesh objectId. A
+  // triangle whose rootObjectId matches no plate simply does not enter any
+  // group (it should not happen in practice, since every build item belongs to
+  // some plate, but it does not throw if it does).
   //
-  // Um mesmo rootObjectId aparecendo em mais de uma chapa é ambíguo (não dá
-  // pra saber qual delas é a dona de verdade do triângulo): em vez de atribuir
-  // ao primeiro match como antes (podia silenciosamente "roubar" triângulos de
-  // outra chapa), esses ids ambíguos ficam de fora de toda chapa, igual ao
-  // caso de rootObjectId sem match nenhum.
+  // The same rootObjectId appearing in more than one plate is ambiguous (there
+  // is no way to know which one really owns the triangle): instead of assigning
+  // it to the first match as before (it could silently "steal" triangles from
+  // another plate), those ambiguous ids are left out of every plate, like a
+  // rootObjectId with no match at all.
   function mapTrianglesToPlates(triangleOrigins, plates) {
     const byPlate = new Map();
     plates.forEach(function (plate) {
@@ -1843,14 +1842,14 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return byPlate;
   }
 
-  // Um mesmo object referenciado por dois <item>/<component> vira, em
-  // extractTriangles3MF, duas cópias da malha com os mesmos triângulos de
-  // origem (path, objectId, localIndex). No 3MF exportado só existe uma cor
-  // por triângulo de origem, então as cópias precisam ser pintadas juntas.
-  // Cada cópia é um trecho contínuo de `triangleOrigins` (onMesh empilha a
-  // malha inteira de uma vez, com localIndex crescente): o mapa guarda o
-  // início de cada trecho e, para trechos repetidos, o início de todas as
-  // cópias, em vez de um registro por triângulo. Devolve null sem cópias.
+  // The same object referenced by two <item>/<component> becomes, in
+  // extractTriangles3MF, two copies of the mesh with the same origin triangles
+  // (path, objectId, localIndex). In the exported 3MF there is only one color
+  // per origin triangle, so the copies have to be painted together. Each copy
+  // is a contiguous stretch of `triangleOrigins` (onMesh pushes the whole mesh
+  // at once, with increasing localIndex): the map keeps the start of each
+  // stretch and, for repeated stretches, the start of all copies, instead of
+  // one record per triangle. Returns null without copies.
   function mapMeshCopies(triangleOrigins) {
     const starts = [];
     const keys = [];
@@ -1886,9 +1885,9 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return hasCopies ? { starts: starts, copies: copies } : null;
   }
 
-  // Chama `fn(index)` para cada triângulo que é o mesmo triângulo de origem
-  // que `t` nas outras cópias da malha (ver mapMeshCopies). Sem criar
-  // arrays: roda para cada triângulo de um balde que pode ter milhões.
+  // Calls `fn(index)` for every triangle that is the same origin triangle as
+  // `t` in the other copies of the mesh (see mapMeshCopies). Without creating
+  // arrays: it runs for every triangle of a bucket that can have millions.
   function forEachCopy(copyMap, t, fn) {
     if (!copyMap) return;
     let low = 0;
