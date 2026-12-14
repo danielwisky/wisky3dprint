@@ -1562,8 +1562,11 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     "sparse_infill_filament",
     "solid_infill_filament",
     "support_filament",
-    "support_interface_filament"
+    "support_interface_filament",
+    "wipe_tower_filament"
   ];
+
+  const FILAMENT_INDEX_LIST_OPTIONS = ["first_layer_print_sequence", "other_layers_print_sequence"];
 
   // The painted extruder is stored in `paint_color` as the triangle-selector
   // nibble stream, read from the last character to the first. A nibble with
@@ -1687,6 +1690,12 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
       const value = parseInt(config[k], 10);
       if (value > 0) used.add(value);
     });
+    FILAMENT_INDEX_LIST_OPTIONS.forEach(function (k) {
+      [].concat(config[k] || []).forEach(function (item) {
+        const value = parseInt(item, 10);
+        if (value > 0) used.add(value);
+      });
+    });
     return used;
   }
 
@@ -1741,6 +1750,13 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
         return;
       }
       if (!Array.isArray(value)) return;
+      if (FILAMENT_INDEX_LIST_OPTIONS.indexOf(k) !== -1) {
+        result[k] = value.map(function (item) {
+          const n = parseInt(item, 10);
+          return n > 0 ? String(plan.mapState(n)) : item;
+        });
+        return;
+      }
       if (k === "flush_volumes_vector" && value.length === count * 2) {
         result[k] = [].concat.apply(
           [],
@@ -1764,7 +1780,10 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
         result[k] = plan.keep.map(function (i, position) {
           return String(position + 1);
         });
-      } else if (value.length === count && (k.indexOf("filament_") === 0 || PER_FILAMENT_OPTIONS.indexOf(k) !== -1)) {
+      } else if (
+        value.length === count &&
+        ((k.indexOf("filament_") === 0 && k.indexOf("filament_dev_") !== 0) || PER_FILAMENT_OPTIONS.indexOf(k) !== -1)
+      ) {
         result[k] = pick(value);
       }
     });

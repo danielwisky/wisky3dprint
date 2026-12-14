@@ -778,7 +778,7 @@
   function scanUsedFilaments(project) {
     if (!project.usedFilaments) {
       const used = new Set();
-      let unsupported = false;
+      let unsupported = project.zip.file(/layer_config_ranges/i).length > 0;
       project.usedFilaments = project.zip
         .file(/\.model$/i)
         .reduce(function (promise, entry) {

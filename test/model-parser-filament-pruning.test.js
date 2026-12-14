@@ -169,3 +169,18 @@ test("colour changes count as using their filament and are renumbered with the r
   const plan = planFilamentPruning({ filament_colour: ["#1", "#2", "#3"] }, new Set([1, 3]));
   assert.match(remapColorChanges(xml, plan), /extruder="2"/);
 });
+
+test("wipe tower and print sequence filaments count as used and are renumbered", () => {
+  const base = { filament_colour: ["#1", "#2", "#3", "#4"] };
+  const cfg = Object.assign({}, base, {
+    wipe_tower_filament: "3",
+    other_layers_print_sequence: ["4", "0", "1"],
+    filament_dev_value_count: ["a", "b", "c", "d"]
+  });
+  const plan = planFilamentPruning(cfg, new Set([1]));
+  assert.deepEqual(plan.keep, [0, 2, 3]);
+  const pruned = pruneConfigFilaments(cfg, plan);
+  assert.equal(pruned.wipe_tower_filament, "2");
+  assert.deepEqual(pruned.other_layers_print_sequence, ["3", "0", "1"]);
+  assert.deepEqual(pruned.filament_dev_value_count, ["a", "b", "c", "d"]);
+});
