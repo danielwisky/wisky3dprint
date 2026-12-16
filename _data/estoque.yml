@@ -339,3 +339,11 @@ pecas:
       - "/assets/img/estoque/motor-a-jato-1.webp"
     preco: 460
     descricao: "Réplica em corte de um motor turbofan, mostrando fan, compressor, câmara de combustão e turbina. Acompanha base de apoio."
+
+  - nome: "Superman"
+    categorias: ["Personagens", "DC"]
+    pronta_entrega: true
+    imagem: "/assets/img/estoque/superman-1.webp"
+    preco: 140
+    tamanho_cm: 28
+    descricao: "Superman voando sobre uma base de rochas, com a capa ao vento. Pintado à mão."
