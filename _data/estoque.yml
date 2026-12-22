@@ -45,9 +45,6 @@
 pecas:
   - nome: "Blastoise Street Style"
     categorias: ["Personagens", "Pokémon"]
-    pronta_entrega: true
-    oferta: true
-    desconto_pct: 15
     imagens:
       - "/assets/img/estoque/blastoise-1.webp"
       - "/assets/img/estoque/blastoise-2.webp"
@@ -58,7 +55,6 @@ pecas:
 
   - nome: "Goku"
     categorias: ["Personagens", "Dragon Ball"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/goku-3.webp"
       - "/assets/img/estoque/goku-1.webp"
@@ -69,7 +65,6 @@ pecas:
 
   - nome: "Haaland"
     categorias: ["Personagens", "Futebol"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/haaland-1.webp"
       - "/assets/img/estoque/haaland-2.webp"
@@ -80,7 +75,6 @@ pecas:
 
   - nome: "Pikachu Cosplay Angel (Stitch)"
     categorias: ["Personagens", "Pokémon"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/pikachu-stitch-1.webp"
       - "/assets/img/estoque/pikachu-stitch-2.webp"
@@ -91,9 +85,6 @@ pecas:
 
   - nome: "Taz Peaky Blinders"
     categorias: ["Personagens", "Urban Vibes", "Looney Tunes"]
-    pronta_entrega: true
-    oferta: true
-    desconto_pct: 15
     imagens:
       - "/assets/img/estoque/taz-3.webp"
       - "/assets/img/estoque/taz-2.webp"
@@ -104,9 +95,6 @@ pecas:
 
   - nome: "Yosemite Sam Peaky Blinders"
     categorias: ["Personagens", "Urban Vibes", "Looney Tunes"]
-    pronta_entrega: true
-    oferta: true
-    desconto_pct: 15
     imagens:
       - "/assets/img/estoque/sam-3.webp"
       - "/assets/img/estoque/sam-2.webp"
@@ -117,14 +105,12 @@ pecas:
 
   - nome: "Placa Ele Vive"
     categorias: ["Decoração"]
-    pronta_entrega: true
     imagem: "/assets/img/estoque/placa-ele-vive-1.webp"
     preco: 40
     descricao: "Letreiro “Ele Vive” com coroa de espinhos e um mini Jesus sentado na letra “e”."
 
   - nome: "Coringa (Joker)"
     categorias: ["Personagens", "Urban Vibes", "DC"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/joker-1.webp"
       - "/assets/img/estoque/joker-3.webp"
@@ -136,7 +122,6 @@ pecas:
 
   - nome: "Scorpion (Mortal Kombat)"
     categorias: ["Personagens", "Mortal Kombat"]
-    pronta_entrega: false
     imagem: "/assets/img/estoque/scorpion.webp"
     preco: 160
     tamanho_cm: 30
@@ -144,9 +129,6 @@ pecas:
 
   - nome: "R2-D2 (Star Wars)"
     categorias: ["Personagens", "Star Wars"]
-    pronta_entrega: true
-    oferta: true
-    desconto_pct: 15
     imagem: "/assets/img/estoque/r2d2.webp"
     preco: 290
     tamanho_cm: 30
@@ -154,7 +136,6 @@ pecas:
 
   - nome: "Sabre de Luz do Obi-Wan"
     categorias: ["Star Wars", "Sabres de Luz"]
-    pronta_entrega: false
     imagem: "/assets/img/estoque/sabre-obi-wan.webp"
     preco: 100
     tamanho_cm: 28
@@ -162,7 +143,6 @@ pecas:
 
   - nome: "Sabre de Luz do Darth Vader"
     categorias: ["Star Wars", "Sabres de Luz"]
-    pronta_entrega: false
     imagem: "/assets/img/estoque/sabre-darth-vader.webp"
     preco: 100
     tamanho_cm: 28
@@ -170,7 +150,6 @@ pecas:
 
   - nome: "Sabre de Luz do Luke Skywalker"
     categorias: ["Star Wars", "Sabres de Luz"]
-    pronta_entrega: false
     imagem: "/assets/img/estoque/sabre-luke.webp"
     preco: 100
     tamanho_cm: 28
@@ -178,7 +157,6 @@ pecas:
 
   - nome: "Earthworm Jim"
     categoria: "Personagens"
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/earthworm-jim-2.webp"
       - "/assets/img/estoque/earthworm-jim-1.webp"
@@ -188,7 +166,6 @@ pecas:
 
   - nome: "Hulk"
     categorias: ["Personagens", "Marvel"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/hulk-1.webp"
       - "/assets/img/estoque/hulk-2.webp"
@@ -199,14 +176,12 @@ pecas:
 
   - nome: "Homem-Aranha na Teia"
     categorias: ["Personagens", "Marvel"]
-    pronta_entrega: false
     imagem: "/assets/img/estoque/homem-aranha-teia-1.webp"
     preco: 60
     descricao: "Homem-Aranha pendurado de cabeça para baixo no fio da teia. A teia encaixa na borda de prateleiras e o fio é articulado."
 
   - nome: "Walter White (Breaking Bad)"
     categorias: ["Personagens", "Breaking Bad"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/walter-white-1.webp"
       - "/assets/img/estoque/walter-white-2.webp"
@@ -217,7 +192,6 @@ pecas:
 
   - nome: "Luminária Rosa Encantada"
     categorias: ["Decoração"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/luminaria-rosa-2.webp"
       - "/assets/img/estoque/luminaria-rosa-1.webp"
@@ -227,7 +201,6 @@ pecas:
 
   - nome: "Arc Reactor MK1 (Homem de Ferro)"
     categorias: ["Marvel", "Decoração"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/arc-reactor-mk1-3.webp"
       - "/assets/img/estoque/arc-reactor-mk1-2.webp"
@@ -238,7 +211,6 @@ pecas:
 
   - nome: "Capivara Dormindo"
     categorias: ["Decoração", "Animais"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/capivara-dormindo-1.webp"
       - "/assets/img/estoque/capivara-dormindo-2.webp"
@@ -248,7 +220,6 @@ pecas:
 
   - nome: "Dado do Mario Party"
     categorias: ["Jogos", "Acessórios"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/dado-mario-party-1.webp"
       - "/assets/img/estoque/dado-mario-party-2.webp"
@@ -257,7 +228,6 @@ pecas:
 
   - nome: "Barco Funcional com Motor"
     categorias: ["Brinquedos", "Decoração"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/barco-1.webp"
       - "/assets/img/estoque/barco-3.webp"
@@ -269,14 +239,12 @@ pecas:
 
   - nome: "Caixa de Música Bailarina"
     categorias: ["Decoração"]
-    pronta_entrega: false
     imagem: "/assets/img/estoque/caixa-musica-bailarina-1.webp"
     preco: 55
     descricao: "Caixinha de música com bailarina giratória sobre base em espiral."
 
   - nome: "Relógio Cubo Cósmico Cronos"
     categorias: ["Decoração"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/relogio-cubo-cosmico-2.webp"
       - "/assets/img/estoque/relogio-cubo-cosmico-3.webp"
@@ -286,7 +254,6 @@ pecas:
 
   - nome: "Motor V-Twin Motorizado"
     categorias: ["Mecânicos"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/motor-v-twin-1.webp"
       - "/assets/img/estoque/motor-v-twin-2.webp"
@@ -295,14 +262,12 @@ pecas:
 
   - nome: "Turbilhão Furioso TT"
     categorias: ["Mecânicos"]
-    pronta_entrega: true
     imagem: "/assets/img/estoque/turbilhao-furioso-tt-1.webp"
     preco: 500
     descricao: "Esfera cinética com engrenagens, inspirada no mecanismo de turbilhão de relógio. Motorizada: ligada via USB, as engrenagens giram."
 
   - nome: "Caixa de Música Gramofone"
     categorias: ["Decoração"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/caixa-musica-gramofone-1.webp"
       - "/assets/img/estoque/caixa-musica-gramofone-2.webp"
@@ -311,7 +276,6 @@ pecas:
 
   - nome: "Até Virar! A Arca de Noé"
     categorias: ["Jogos"]
-    pronta_entrega: false
     imagens:
       - "/assets/img/estoque/arca-de-noe-1.webp"
       - "/assets/img/estoque/arca-de-noe-2.webp"
@@ -321,7 +285,6 @@ pecas:
 
   - nome: "Kid Goku"
     categorias: ["Personagens", "Dragon Ball"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/goku-crianca-3.webp"
       - "/assets/img/estoque/goku-crianca-1.webp"
@@ -332,7 +295,6 @@ pecas:
 
   - nome: "Motor a Jato"
     categorias: ["Mecânicos"]
-    pronta_entrega: true
     imagens:
       - "/assets/img/estoque/motor-a-jato-2.webp"
       - "/assets/img/estoque/motor-a-jato-3.webp"
@@ -342,7 +304,6 @@ pecas:
 
   - nome: "Superman"
     categorias: ["Personagens", "DC"]
-    pronta_entrega: true
     imagem: "/assets/img/estoque/superman-1.webp"
     preco: 140
     tamanho_cm: 28
