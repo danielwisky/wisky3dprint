@@ -1504,6 +1504,78 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return result;
   }
 
+  // Options that are not part of the process preset (identity, printer and
+  // plate settings), so they never count as a difference from it.
+  const NON_PRESET_PROCESS_OPTIONS = [
+    "filename_format",
+    "flush_volumes_matrix",
+    "wipe_tower_x",
+    "wipe_tower_y",
+    "print_settings_id",
+    "printer_settings_id",
+    "inherits",
+    "name",
+    "from",
+    "version",
+    "compatible_printers",
+    "compatible_printers_condition",
+    "curr_bed_type",
+    "post_process",
+    "extruder_colour"
+  ];
+
+  // ["60"] and ["60", "60"] are the plain value 60; per-extruder values that
+  // differ stay as they are.
+  function unwrapSingle(value) {
+    if (!Array.isArray(value) || !value.length) return value;
+    return value.every(function (item) {
+      return item === value[0];
+    })
+      ? value[0]
+      : value;
+  }
+
+  function sameValue(a, b) {
+    const numberA = Number(a);
+    const numberB = Number(b);
+    if (String(a).trim() !== "" && String(b).trim() !== "" && isFinite(numberA) && isFinite(numberB))
+      return numberA === numberB;
+    return String(a) === String(b);
+  }
+
+  // The slicer loads the process preset by name and only applies on top of it the
+  // options listed in the first entry of different_settings_to_system. That list
+  // comes from the source slicer's preset, so values that matched it (layer
+  // height, speeds, shell layers) but not the target's preset fell back to the
+  // target's. It becomes the options where the project differs from the target
+  // profile. Per-extruder values (["60"]) become plain ones where the target
+  // profile has a plain value. Returns a copy.
+  function alignProcessToProfile(config, targetBase) {
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      result[k] = config[k];
+    });
+    if (!Array.isArray(config.different_settings_to_system) || !config.different_settings_to_system.length)
+      return result;
+    const different = [];
+    Object.keys(config).forEach(function (k) {
+      if (
+        !Object.prototype.hasOwnProperty.call(targetBase, k) ||
+        k === "different_settings_to_system" ||
+        k.indexOf("filament_") === 0 ||
+        PER_FILAMENT_OPTIONS.indexOf(k) !== -1 ||
+        NON_PRESET_PROCESS_OPTIONS.indexOf(k) !== -1
+      )
+        return;
+      if (!Array.isArray(targetBase[k])) result[k] = unwrapSingle(config[k]);
+      if (!sameValue(result[k], targetBase[k])) different.push(k);
+    });
+    result.different_settings_to_system = [different.sort().join(";")].concat(
+      config.different_settings_to_system.slice(1)
+    );
+    return result;
+  }
+
   // ---------------------------------------------------------------------------
   // BLOCK: Dropping filaments that no part uses (the Flash Studio does this on export)
   // ---------------------------------------------------------------------------
@@ -1961,6 +2033,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     fillMissingFromProfile: fillMissingFromProfile,
     applyTargetFilamentPresets: applyTargetFilamentPresets,
     pruneToProfile: pruneToProfile,
+    alignProcessToProfile: alignProcessToProfile,
     mapPaintColor: mapPaintColor,
     collectPaintStates: collectPaintStates,
     remapPaintColors: remapPaintColors,
