@@ -650,11 +650,14 @@
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
     if (matchesTargetPresets(targetProfile)) {
-      let matched = ModelParser.alignProcessToProfile(
-        ModelParser.pruneToProfile(
-          ModelParser.applyTargetFilamentPresets(result, targetProfile.base),
-          targetProfile.base,
-          ["different_settings_to_system"]
+      let matched = ModelParser.alignFilamentsToProfile(
+        ModelParser.alignProcessToProfile(
+          ModelParser.pruneToProfile(
+            ModelParser.applyTargetFilamentPresets(result, targetProfile.base),
+            targetProfile.base,
+            ["different_settings_to_system"]
+          ),
+          targetProfile.base
         ),
         targetProfile.base
       );

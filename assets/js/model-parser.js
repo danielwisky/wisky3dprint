@@ -1576,6 +1576,40 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return result;
   }
 
+  // The same for each filament: its entry in different_settings_to_system lists
+  // the options where the project differs from the target's filament preset. A
+  // filament of another type than the target's generic one keeps the project's
+  // parameters (see applyTargetFilamentPresets), and the slicer only applies
+  // them over the preset if they are listed. Returns a copy.
+  function alignFilamentsToProfile(config, targetBase) {
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      result[k] = config[k];
+    });
+    const list = config.different_settings_to_system;
+    const count = [].concat(config.filament_colour || []).length;
+    if (!Array.isArray(list) || !count || list.length !== count + 2) return result;
+    const entries = list.slice();
+    for (let i = 0; i < count; i++) {
+      const different = [];
+      Object.keys(config).forEach(function (k) {
+        const isFilamentOption =
+          (k.indexOf("filament_") === 0 &&
+            PROJECT_FILAMENT_FIELDS.indexOf(k) === -1 &&
+            FILAMENT_PRESET_IDENTITY.indexOf(k) === -1) ||
+          TARGET_FILAMENT_OPTIONS.indexOf(k) !== -1;
+        const value = config[k];
+        const target = targetBase[k];
+        if (!isFilamentOption || !Array.isArray(value) || value.length !== count) return;
+        if (!Array.isArray(target) || !target.length) return;
+        if (!sameValue(value[i], target[0])) different.push(k);
+      });
+      entries[i + 1] = different.sort().join(";");
+    }
+    result.different_settings_to_system = entries;
+    return result;
+  }
+
   // ---------------------------------------------------------------------------
   // BLOCK: Dropping filaments that no part uses (the Flash Studio does this on export)
   // ---------------------------------------------------------------------------
@@ -2034,6 +2068,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     applyTargetFilamentPresets: applyTargetFilamentPresets,
     pruneToProfile: pruneToProfile,
     alignProcessToProfile: alignProcessToProfile,
+    alignFilamentsToProfile: alignFilamentsToProfile,
     mapPaintColor: mapPaintColor,
     collectPaintStates: collectPaintStates,
     remapPaintColors: remapPaintColors,
