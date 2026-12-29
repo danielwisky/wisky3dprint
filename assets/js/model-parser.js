@@ -1509,7 +1509,6 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
   const NON_PRESET_PROCESS_OPTIONS = [
     "filename_format",
     "flush_volumes_matrix",
-    "flush_volumes_vector",
     "wipe_tower_x",
     "wipe_tower_y",
     "print_settings_id",
@@ -1616,30 +1615,6 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
       entries[i + 1] = different.sort().join(";");
     }
     result.different_settings_to_system = entries;
-    return result;
-  }
-
-  // The purge tower is sized for the largest purge of a layer, so its footprint
-  // follows the purge volumes: the flush matrix (project data, not part of any
-  // preset) and the per-filament vector the slicer recalculates it from.
-  const PURGE_VOLUME_OPTIONS = ["flush_volumes_matrix", "flush_volumes_vector"];
-
-  // Scales the purge volumes by `factor` (0 < factor <= 1). A volume that was
-  // above zero never rounds down to zero. Returns a copy.
-  function applyCompactTower(config, factor) {
-    const result = {};
-    Object.keys(config).forEach(function (k) {
-      result[k] = config[k];
-    });
-    if (!(factor > 0 && factor <= 1)) return result;
-    PURGE_VOLUME_OPTIONS.forEach(function (k) {
-      if (!Array.isArray(config[k])) return;
-      result[k] = config[k].map(function (value) {
-        const volume = Number(value);
-        if (!isFinite(volume) || volume <= 0) return value;
-        return String(Math.max(1, Math.round(volume * factor)));
-      });
-    });
     return result;
   }
 
@@ -2102,7 +2077,6 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     pruneToProfile: pruneToProfile,
     alignProcessToProfile: alignProcessToProfile,
     alignFilamentsToProfile: alignFilamentsToProfile,
-    applyCompactTower: applyCompactTower,
     mapPaintColor: mapPaintColor,
     collectPaintStates: collectPaintStates,
     remapPaintColors: remapPaintColors,
