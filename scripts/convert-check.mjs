@@ -52,27 +52,34 @@ const port = server.address().port;
 
 const browser = await chromium.launch();
 let failed = false;
-try {
+// Converts the fixture in a fresh page and returns the generated project_settings.config.
+async function convert({ reduceWaste }) {
   const page = await browser.newPage({ acceptDownloads: true });
   page.on("pageerror", (err) => console.error("pageerror:", err.message));
-  await page.goto(`http://127.0.0.1:${port}/conversor-3mf/index.html`, { waitUntil: "networkidle" });
-  await page.setInputFiles("#convert3mf-upload", fixture);
-  await page.waitForSelector(".convert3mf-target", { timeout: 30000 });
-  await page.fill("#convert3mf-search", targetSearch);
-  const target = page.locator(".convert3mf-target", { hasText: targetSearch }).first();
-  await target.click();
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 120000 }),
-    page.click("#convert3mf-generate")
-  ]);
-  const downloaded = await download.path();
-  const base64 = fs.readFileSync(downloaded).toString("base64");
-  const text = await page.evaluate(async (data) => {
-    const zip = await JSZip.loadAsync(data, { base64: true });
-    return zip.file("Metadata/project_settings.config").async("string");
-  }, base64);
-  const config = JSON.parse(text);
+  try {
+    await page.goto(`http://127.0.0.1:${port}/conversor-3mf/index.html`, { waitUntil: "networkidle" });
+    await page.setInputFiles("#convert3mf-upload", fixture);
+    await page.waitForSelector(".convert3mf-target", { timeout: 30000 });
+    await page.fill("#convert3mf-search", targetSearch);
+    await page.locator(".convert3mf-target", { hasText: targetSearch }).first().click();
+    await page.setChecked("#convert3mf-reduce-waste", reduceWaste);
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 120000 }),
+      page.click("#convert3mf-generate")
+    ]);
+    const base64 = fs.readFileSync(await download.path()).toString("base64");
+    const text = await page.evaluate(async (data) => {
+      const zip = await JSZip.loadAsync(data, { base64: true });
+      return zip.file("Metadata/project_settings.config").async("string");
+    }, base64);
+    return JSON.parse(text);
+  } finally {
+    await page.close();
+  }
+}
 
+try {
+  const config = await convert({ reduceWaste: false });
   const different = config.different_settings_to_system[0].split(";");
   assert.equal(config.layer_height, "0.16", "layer_height");
   assert.equal(config.initial_layer_print_height, "0.2", "initial_layer_print_height");
@@ -81,7 +88,19 @@ try {
   ["layer_height", "initial_layer_print_height", "top_shell_layers", "outer_wall_speed"].forEach((key) => {
     assert.ok(different.includes(key), `${key} listed in different_settings_to_system`);
   });
-  console.log(`OK: ${download.suggestedFilename()} keeps the project's process settings`);
+  assert.equal(config.flush_into_infill, "0", "purge saving is off by default");
+  assert.equal(config.flush_into_objects, "0", "purge saving is off by default");
+  console.log("OK: the conversion keeps the project's process settings");
+
+  const saving = await convert({ reduceWaste: true });
+  const savingDifferent = saving.different_settings_to_system[0].split(";");
+  assert.equal(saving.flush_into_infill, "1", "flush_into_infill");
+  assert.equal(saving.flush_into_objects, "1", "flush_into_objects");
+  ["flush_into_infill", "flush_into_objects"].forEach((key) => {
+    assert.ok(savingDifferent.includes(key), `${key} listed in different_settings_to_system`);
+  });
+  assert.equal(saving.layer_height, "0.16", "layer_height with purge saving");
+  console.log("OK: reduce waste turns on purging into the infill and the parts");
 } catch (err) {
   failed = true;
   console.error(err.message);

@@ -1610,6 +1610,23 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return result;
   }
 
+  // Options that make the slicer purge inside the model instead of sending all of
+  // the purge to the purge tower. The color of the part does not change, as the
+  // purged filament ends up inside the infill.
+  const PURGE_SAVING_OPTIONS = ["flush_into_infill", "flush_into_objects"];
+
+  // Turns on the purge-saving options the target profile has. Returns a copy.
+  function applyPurgeSaving(config, targetBase) {
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      result[k] = config[k];
+    });
+    PURGE_SAVING_OPTIONS.forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(targetBase, k)) result[k] = "1";
+    });
+    return result;
+  }
+
   // ---------------------------------------------------------------------------
   // BLOCK: Dropping filaments that no part uses (the Flash Studio does this on export)
   // ---------------------------------------------------------------------------
@@ -2069,6 +2086,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     pruneToProfile: pruneToProfile,
     alignProcessToProfile: alignProcessToProfile,
     alignFilamentsToProfile: alignFilamentsToProfile,
+    applyPurgeSaving: applyPurgeSaving,
     mapPaintColor: mapPaintColor,
     collectPaintStates: collectPaintStates,
     remapPaintColors: remapPaintColors,

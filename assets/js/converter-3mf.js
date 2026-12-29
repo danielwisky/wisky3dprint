@@ -28,6 +28,7 @@
   const warningEl = document.getElementById("convert3mf-warning");
   const selectedEl = document.getElementById("convert3mf-selected");
   const generateBtn = document.getElementById("convert3mf-generate");
+  const reduceWasteEl = document.getElementById("convert3mf-reduce-waste");
   const outEl = document.getElementById("convert3mf-out");
 
   if (!ModelParser || !ToolUtils) {
@@ -630,7 +631,7 @@
 
   // `geometry` ({ items, plates }, see processFile) allows placing the purge tower
   // in a free spot of each bed (see placeTowers).
-  function buildNewConfig(originalConfig, targetProfile, geometry, filamentPlan) {
+  function buildNewConfig(originalConfig, targetProfile, geometry, filamentPlan, options) {
     const adjusted = ModelParser.adjustFlushPerNozzle(
       ModelParser.adjustNozzleVariants(originalConfig, targetProfile.base),
       targetProfile.base
@@ -649,6 +650,7 @@
     translateValuesByFamily(result, targetProfile);
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
+    if (options && options.reduceWaste) Object.assign(result, ModelParser.applyPurgeSaving(result, targetProfile.base));
     if (matchesTargetPresets(targetProfile)) {
       let matched = ModelParser.alignFilamentsToProfile(
         ModelParser.alignProcessToProfile(
@@ -864,14 +866,14 @@
     });
   }
 
-  function generateSingleProject(project, targetProfile, compressionLevel) {
+  function generateSingleProject(project, targetProfile, compressionLevel, options) {
     const planPromise = matchesTargetPresets(targetProfile)
       ? scanUsedFilaments(project).then(function (used) {
           return used ? ModelParser.planFilamentPruning(project.projectConfig, used) : null;
         })
       : Promise.resolve(null);
     return planPromise.then(function (plan) {
-      const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry, plan);
+      const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry, plan, options);
       project.zip.file(project.projectConfigPath, JSON.stringify(newConfig, null, 4));
       if (project.modelText)
         project.zip.file(
@@ -914,6 +916,7 @@
     if (generating || !state || !state.targetKeys.length) return;
     const project = state;
     const keys = project.targetKeys.slice();
+    const options = { reduceWaste: reduceWasteEl.checked };
     generating = true;
     generateBtn.disabled = true;
 
@@ -922,7 +925,7 @@
         if (keys.length === 1) {
           const targetProfile = profiles[keys[0]];
           outEl.textContent = "Gerando arquivo...";
-          return generateSingleProject(project, targetProfile, 6).then(function (blob) {
+          return generateSingleProject(project, targetProfile, 6, options).then(function (blob) {
             downloadBlob(blob, targetFileName(project.file.name, targetProfile));
             outEl.textContent = "Projeto convertido para " + printerBaseName(targetProfile.nome) + " baixado.";
           });
@@ -938,7 +941,7 @@
               const profile = profiles[key];
               outEl.textContent =
                 "Gerando projeto " + (index + 1) + " de " + keys.length + " (" + printerBaseName(profile.nome) + ")...";
-              return generateSingleProject(project, profile, 1).then(function (blob) {
+              return generateSingleProject(project, profile, 1, options).then(function (blob) {
                 finalZip.file(targetFileName(project.file.name, profile), blob);
               });
             });
