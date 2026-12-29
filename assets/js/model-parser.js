@@ -1573,8 +1573,13 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     // would ignore the project's values.
     const count = [].concat(config.filament_colour || []).length;
     const existing = config.different_settings_to_system;
-    const rest =
-      Array.isArray(existing) && existing.length === count + 2 ? existing.slice(1) : new Array(count + 1).fill("");
+    let rest;
+    if (Array.isArray(existing) && existing.length === count + 2) {
+      rest = existing.slice(1);
+    } else {
+      const printer = Array.isArray(existing) && existing.length >= 2 ? existing[existing.length - 1] : "";
+      rest = new Array(count).fill("").concat(printer);
+    }
     result.different_settings_to_system = [different.sort().join(";")].concat(rest);
     return result;
   }

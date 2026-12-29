@@ -30,7 +30,12 @@ const TYPES = {
 // Pages come from the Jekyll build, scripts and data from the source tree, so the
 // check always runs the current code.
 function resolveFile(urlPath) {
-  const clean = decodeURIComponent(urlPath.split("?")[0]);
+  let clean;
+  try {
+    clean = decodeURIComponent(urlPath.split("?")[0]);
+  } catch {
+    return null;
+  }
   const base = clean.startsWith("/assets/") ? path.join(root, "assets") : siteDir;
   const relative = clean.startsWith("/assets/") ? clean.slice("/assets".length) : clean;
   let file = path.join(base, relative);

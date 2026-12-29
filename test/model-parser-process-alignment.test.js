@@ -111,6 +111,15 @@ test("alignProcessToProfile cria a lista quando o projeto não tem different_set
   assert.deepEqual(result.different_settings_to_system.slice(1), ["", "", ""]);
 });
 
+test("alignProcessToProfile mantém a entrada da impressora quando a lista tem tamanho errado", () => {
+  const config = Object.assign(project(), {
+    different_settings_to_system: ["enable_support", "", "machine_max_speed_x"]
+  });
+  const result = alignProcessToProfile(config, PROFILE);
+  assert.equal(result.different_settings_to_system.length, 4);
+  assert.equal(result.different_settings_to_system[3], "machine_max_speed_x");
+});
+
 test("alignProcessToProfile refaz a lista quando ela não tem uma entrada por filamento", () => {
   const config = Object.assign(project(), { different_settings_to_system: ["enable_support"] });
   const result = alignProcessToProfile(config, PROFILE);
