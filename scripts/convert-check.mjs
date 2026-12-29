@@ -54,7 +54,7 @@ const port = server.address().port;
 const browser = await chromium.launch();
 let failed = false;
 // Converts the fixture in a fresh page and returns the generated project_settings.config.
-async function convert({ reduceWaste }) {
+async function convert({ compactTower }) {
   const page = await browser.newPage({ acceptDownloads: true });
   page.on("pageerror", (err) => console.error("pageerror:", err.message));
   try {
@@ -63,7 +63,7 @@ async function convert({ reduceWaste }) {
     await page.waitForSelector(".convert3mf-target", { timeout: 30000 });
     await page.fill("#convert3mf-search", targetSearch);
     await page.locator(".convert3mf-target", { hasText: targetSearch }).first().click();
-    await page.setChecked("#convert3mf-reduce-waste", reduceWaste);
+    await page.setChecked("#convert3mf-compact-tower", compactTower);
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 120000 }),
       page.click("#convert3mf-generate")
@@ -80,7 +80,7 @@ async function convert({ reduceWaste }) {
 }
 
 try {
-  const config = await convert({ reduceWaste: false });
+  const config = await convert({ compactTower: false });
   const different = config.different_settings_to_system[0].split(";");
   assert.equal(config.layer_height, "0.16", "layer_height");
   assert.equal(config.initial_layer_print_height, "0.2", "initial_layer_print_height");
@@ -89,19 +89,19 @@ try {
   ["layer_height", "initial_layer_print_height", "top_shell_layers", "outer_wall_speed"].forEach((key) => {
     assert.ok(different.includes(key), `${key} listed in different_settings_to_system`);
   });
-  assert.equal(config.flush_into_infill, "0", "purge saving is off by default");
-  assert.equal(config.flush_into_objects, "0", "purge saving is off by default");
   console.log("OK: the conversion keeps the project's process settings");
 
-  const saving = await convert({ reduceWaste: true });
-  const savingDifferent = saving.different_settings_to_system[0].split(";");
-  assert.equal(saving.flush_into_infill, "1", "flush_into_infill");
-  assert.equal(saving.flush_into_objects, "1", "flush_into_objects");
-  ["flush_into_infill", "flush_into_objects"].forEach((key) => {
-    assert.ok(savingDifferent.includes(key), `${key} listed in different_settings_to_system`);
-  });
-  assert.equal(saving.layer_height, "0.16", "layer_height with purge saving");
-  console.log("OK: reduce waste turns on purging into the infill and the parts");
+  const compact = await convert({ compactTower: true });
+  const expected = (value) => (Number(value) > 0 ? String(Math.max(1, Math.round(Number(value) * 0.6))) : value);
+  assert.deepEqual(compact.flush_volumes_matrix, config.flush_volumes_matrix.map(expected), "flush_volumes_matrix");
+  assert.deepEqual(compact.flush_volumes_vector, config.flush_volumes_vector.map(expected), "flush_volumes_vector");
+  assert.ok(
+    compact.flush_volumes_matrix.some((value, i) => value !== config.flush_volumes_matrix[i]),
+    "the purge volumes actually changed"
+  );
+  assert.equal(compact.flush_into_infill, config.flush_into_infill, "flush_into_infill is not touched");
+  assert.equal(compact.layer_height, "0.16", "layer_height with the compact tower");
+  console.log("OK: the compact tower scales the purge volumes to 60%");
 } catch (err) {
   failed = true;
   console.error(err.message);

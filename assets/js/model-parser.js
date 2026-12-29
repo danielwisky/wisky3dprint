@@ -1613,19 +1613,26 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     return result;
   }
 
-  // Options that make the slicer purge inside the model instead of sending all of
-  // the purge to the purge tower. The color of the part does not change, as the
-  // purged filament ends up inside the infill.
-  const PURGE_SAVING_OPTIONS = ["flush_into_infill", "flush_into_objects"];
+  // The purge tower is sized for the largest purge of a layer, so its footprint
+  // follows the purge volumes: the flush matrix (project data, not part of any
+  // preset) and the per-filament vector the slicer recalculates it from.
+  const PURGE_VOLUME_OPTIONS = ["flush_volumes_matrix", "flush_volumes_vector"];
 
-  // Turns on the purge-saving options the target profile has. Returns a copy.
-  function applyPurgeSaving(config, targetBase) {
+  // Scales the purge volumes by `factor` (0 < factor <= 1). A volume that was
+  // above zero never rounds down to zero. Returns a copy.
+  function applyCompactTower(config, factor) {
     const result = {};
     Object.keys(config).forEach(function (k) {
       result[k] = config[k];
     });
-    PURGE_SAVING_OPTIONS.forEach(function (k) {
-      if (Object.prototype.hasOwnProperty.call(targetBase, k)) result[k] = "1";
+    if (!(factor > 0 && factor <= 1)) return result;
+    PURGE_VOLUME_OPTIONS.forEach(function (k) {
+      if (!Array.isArray(config[k])) return;
+      result[k] = config[k].map(function (value) {
+        const volume = Number(value);
+        if (!isFinite(volume) || volume <= 0) return value;
+        return String(Math.max(1, Math.round(volume * factor)));
+      });
     });
     return result;
   }
@@ -2089,7 +2096,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     pruneToProfile: pruneToProfile,
     alignProcessToProfile: alignProcessToProfile,
     alignFilamentsToProfile: alignFilamentsToProfile,
-    applyPurgeSaving: applyPurgeSaving,
+    applyCompactTower: applyCompactTower,
     mapPaintColor: mapPaintColor,
     collectPaintStates: collectPaintStates,
     remapPaintColors: remapPaintColors,
