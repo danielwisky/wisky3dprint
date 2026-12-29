@@ -31,9 +31,10 @@ const TYPES = {
 // check always runs the current code.
 function resolveFile(urlPath) {
   const clean = decodeURIComponent(urlPath.split("?")[0]);
-  const base = clean.startsWith("/assets/") ? root : siteDir;
-  let file = path.join(base, clean);
-  if (!file.startsWith(base)) return null;
+  const base = clean.startsWith("/assets/") ? path.join(root, "assets") : siteDir;
+  const relative = clean.startsWith("/assets/") ? clean.slice("/assets".length) : clean;
+  let file = path.join(base, relative);
+  if (file !== base && !file.startsWith(base + path.sep)) return null;
   if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
   return fs.existsSync(file) ? file : null;
 }

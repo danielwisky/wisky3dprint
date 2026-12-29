@@ -71,6 +71,7 @@ gallery:
 npm ci
 npm test                                  # testes JS (node:test), também rodam na CI
 npm run console-check -- <url> [url...]   # erros de console/rede via Playwright (HEADED=1 abre o Chrome)
+bundle exec jekyll build && npm run convert-check   # converte um .3mf de teste no navegador e confere o arquivo gerado
 ```
 
 `scripts/extract-printer-profiles.py` regenera `assets/data/printer-profiles.json`
