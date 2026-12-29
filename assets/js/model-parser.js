@@ -1509,6 +1509,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
   const NON_PRESET_PROCESS_OPTIONS = [
     "filename_format",
     "flush_volumes_matrix",
+    "flush_volumes_vector",
     "wipe_tower_x",
     "wipe_tower_y",
     "print_settings_id",
@@ -1577,7 +1578,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     if (Array.isArray(existing) && existing.length === count + 2) {
       rest = existing.slice(1);
     } else {
-      const printer = Array.isArray(existing) && existing.length >= 2 ? existing[existing.length - 1] : "";
+      const printer = Array.isArray(existing) && existing.length > count + 2 ? existing[existing.length - 1] : "";
       rest = new Array(count).fill("").concat(printer);
     }
     result.different_settings_to_system = [different.sort().join(";")].concat(rest);

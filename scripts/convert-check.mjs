@@ -105,6 +105,10 @@ try {
     "the purge volumes actually changed"
   );
   assert.equal(compact.flush_into_infill, config.flush_into_infill, "flush_into_infill is not touched");
+  const compactDifferent = compact.different_settings_to_system[0].split(";");
+  ["flush_volumes_matrix", "flush_volumes_vector"].forEach((key) => {
+    assert.ok(!compactDifferent.includes(key), `${key} is project data, not a preset difference`);
+  });
   assert.equal(compact.layer_height, "0.16", "layer_height with the compact tower");
   console.log("OK: the compact tower scales the purge volumes to 60%");
 } catch (err) {
