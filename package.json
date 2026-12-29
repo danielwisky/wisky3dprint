@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node --test test/",
     "console-check": "node scripts/console-check.mjs",
+    "convert-check": "node scripts/convert-check.mjs",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,mjs}\"",
     "format:check": "prettier --check \"**/*.{js,mjs}\""

@@ -29,6 +29,7 @@ function project() {
     top_shell_layers: "6",
     outer_wall_speed: ["60"],
     wall_loops: "2",
+    filament_colour: ["#111111", "#222222"],
     filament_type: ["PETG"],
     nozzle_temperature: ["250"],
     filename_format: "{other}.gcode",
@@ -98,8 +99,21 @@ test("alignProcessToProfile compara números sem depender da escrita (0.20 e 0.2
   assert.ok(!result.different_settings_to_system[0].includes("layer_height"));
 });
 
-test("alignProcessToProfile sem different_settings_to_system devolve a config igual", () => {
+test("alignProcessToProfile cria a lista quando o projeto não tem different_settings_to_system", () => {
   const config = project();
   delete config.different_settings_to_system;
-  assert.deepEqual(alignProcessToProfile(config, PROFILE), config);
+  const result = alignProcessToProfile(config, PROFILE);
+  assert.equal(result.different_settings_to_system.length, 4);
+  assert.equal(
+    result.different_settings_to_system[0],
+    "initial_layer_print_height;layer_height;outer_wall_speed;top_shell_layers"
+  );
+  assert.deepEqual(result.different_settings_to_system.slice(1), ["", "", ""]);
+});
+
+test("alignProcessToProfile refaz a lista quando ela não tem uma entrada por filamento", () => {
+  const config = Object.assign(project(), { different_settings_to_system: ["enable_support"] });
+  const result = alignProcessToProfile(config, PROFILE);
+  assert.equal(result.different_settings_to_system.length, 4);
+  assert.ok(result.different_settings_to_system[0].includes("layer_height"));
 });

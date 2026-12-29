@@ -163,6 +163,27 @@
 .convert3mf-result {
   text-align: left;
 }
+.convert3mf-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  font-size: 0.9rem;
+  color: var(--text);
+  cursor: pointer;
+
+  input {
+    margin-top: 0.2rem;
+    accent-color: var(--cyan);
+  }
+
+  small {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+}
 .convert3mf-selected {
   display: flex;
   align-items: center;
