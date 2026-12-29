@@ -28,7 +28,6 @@
   const warningEl = document.getElementById("convert3mf-warning");
   const selectedEl = document.getElementById("convert3mf-selected");
   const generateBtn = document.getElementById("convert3mf-generate");
-  const compactTowerEl = document.getElementById("convert3mf-compact-tower");
   const outEl = document.getElementById("convert3mf-out");
 
   if (!ModelParser || !ToolUtils) {
@@ -254,9 +253,6 @@
   // the target profile's presets, only carries the options the profile has and comes
   // out without the filaments no part uses, as the slicer exports it.
   const MATCH_TARGET_PRESET_BRANDS = ["Flashforge"];
-
-  // Share of the purge volumes kept by the "compact purge tower" option.
-  const COMPACT_TOWER_FACTOR = 0.6;
 
   // Flash Studio warns that the project is newer than itself when Application is
   // above its version (2.4.0.2); the profile's "version" (01.10.x) belongs to the
@@ -634,7 +630,7 @@
 
   // `geometry` ({ items, plates }, see processFile) allows placing the purge tower
   // in a free spot of each bed (see placeTowers).
-  function buildNewConfig(originalConfig, targetProfile, geometry, filamentPlan, options) {
+  function buildNewConfig(originalConfig, targetProfile, geometry, filamentPlan) {
     const adjusted = ModelParser.adjustFlushPerNozzle(
       ModelParser.adjustNozzleVariants(originalConfig, targetProfile.base),
       targetProfile.base
@@ -653,8 +649,6 @@
     translateValuesByFamily(result, targetProfile);
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
-    if (options && options.compactTower)
-      Object.assign(result, ModelParser.applyCompactTower(result, COMPACT_TOWER_FACTOR));
     if (matchesTargetPresets(targetProfile)) {
       let matched = ModelParser.alignFilamentsToProfile(
         ModelParser.alignProcessToProfile(
@@ -870,14 +864,14 @@
     });
   }
 
-  function generateSingleProject(project, targetProfile, compressionLevel, options) {
+  function generateSingleProject(project, targetProfile, compressionLevel) {
     const planPromise = matchesTargetPresets(targetProfile)
       ? scanUsedFilaments(project).then(function (used) {
           return used ? ModelParser.planFilamentPruning(project.projectConfig, used) : null;
         })
       : Promise.resolve(null);
     return planPromise.then(function (plan) {
-      const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry, plan, options);
+      const newConfig = buildNewConfig(project.projectConfig, targetProfile, project.geometry, plan);
       project.zip.file(project.projectConfigPath, JSON.stringify(newConfig, null, 4));
       if (project.modelText)
         project.zip.file(
@@ -920,7 +914,6 @@
     if (generating || !state || !state.targetKeys.length) return;
     const project = state;
     const keys = project.targetKeys.slice();
-    const options = { compactTower: compactTowerEl.checked };
     generating = true;
     generateBtn.disabled = true;
 
@@ -929,7 +922,7 @@
         if (keys.length === 1) {
           const targetProfile = profiles[keys[0]];
           outEl.textContent = "Gerando arquivo...";
-          return generateSingleProject(project, targetProfile, 6, options).then(function (blob) {
+          return generateSingleProject(project, targetProfile, 6).then(function (blob) {
             downloadBlob(blob, targetFileName(project.file.name, targetProfile));
             outEl.textContent = "Projeto convertido para " + printerBaseName(targetProfile.nome) + " baixado.";
           });
@@ -945,7 +938,7 @@
               const profile = profiles[key];
               outEl.textContent =
                 "Gerando projeto " + (index + 1) + " de " + keys.length + " (" + printerBaseName(profile.nome) + ")...";
-              return generateSingleProject(project, profile, 1, options).then(function (blob) {
+              return generateSingleProject(project, profile, 1).then(function (blob) {
                 finalZip.file(targetFileName(project.file.name, profile), blob);
               });
             });
