@@ -28,7 +28,7 @@
   const warningEl = document.getElementById("convert3mf-warning");
   const selectedEl = document.getElementById("convert3mf-selected");
   const generateBtn = document.getElementById("convert3mf-generate");
-  const reduceWasteEl = document.getElementById("convert3mf-reduce-waste");
+  const compactTowerEl = document.getElementById("convert3mf-compact-tower");
   const outEl = document.getElementById("convert3mf-out");
 
   if (!ModelParser || !ToolUtils) {
@@ -254,6 +254,9 @@
   // the target profile's presets, only carries the options the profile has and comes
   // out without the filaments no part uses, as the slicer exports it.
   const MATCH_TARGET_PRESET_BRANDS = ["Flashforge"];
+
+  // Share of the purge volumes kept by the "compact purge tower" option.
+  const COMPACT_TOWER_FACTOR = 0.6;
 
   // Flash Studio warns that the project is newer than itself when Application is
   // above its version (2.4.0.2); the profile's "version" (01.10.x) belongs to the
@@ -650,7 +653,8 @@
     translateValuesByFamily(result, targetProfile);
     applyFilamentFields(result, originalConfig, targetProfile);
     Object.assign(result, ModelParser.fillMissingFromProfile(result, targetProfile.base));
-    if (options && options.reduceWaste) Object.assign(result, ModelParser.applyPurgeSaving(result, targetProfile.base));
+    if (options && options.compactTower)
+      Object.assign(result, ModelParser.applyCompactTower(result, COMPACT_TOWER_FACTOR));
     if (matchesTargetPresets(targetProfile)) {
       let matched = ModelParser.alignFilamentsToProfile(
         ModelParser.alignProcessToProfile(
@@ -916,7 +920,7 @@
     if (generating || !state || !state.targetKeys.length) return;
     const project = state;
     const keys = project.targetKeys.slice();
-    const options = { reduceWaste: reduceWasteEl.checked };
+    const options = { compactTower: compactTowerEl.checked };
     generating = true;
     generateBtn.disabled = true;
 

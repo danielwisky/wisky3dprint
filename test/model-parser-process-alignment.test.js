@@ -111,6 +111,31 @@ test("alignProcessToProfile cria a lista quando o projeto não tem different_set
   assert.deepEqual(result.different_settings_to_system.slice(1), ["", "", ""]);
 });
 
+test("alignProcessToProfile mantém a entrada da impressora quando a lista tem entradas a mais", () => {
+  const config = Object.assign(project(), {
+    different_settings_to_system: ["enable_support", "", "", "", "machine_max_speed_x"]
+  });
+  const result = alignProcessToProfile(config, PROFILE);
+  assert.equal(result.different_settings_to_system.length, 4);
+  assert.equal(result.different_settings_to_system[3], "machine_max_speed_x");
+});
+
+test("alignProcessToProfile não confunde a entrada de um filamento com a da impressora quando falta uma entrada", () => {
+  const config = Object.assign(project(), {
+    different_settings_to_system: ["enable_support", "", "filament_flow_ratio"]
+  });
+  const result = alignProcessToProfile(config, PROFILE);
+  assert.equal(result.different_settings_to_system.length, 4);
+  assert.ok(!result.different_settings_to_system.slice(1).includes("filament_flow_ratio"));
+});
+
+test("alignProcessToProfile não lista os volumes de purga, que são dados do projeto", () => {
+  const profile = Object.assign({}, PROFILE, { flush_volumes_vector: ["140", "140"] });
+  const config = Object.assign(project(), { flush_volumes_vector: ["84", "84"] });
+  const result = alignProcessToProfile(config, profile);
+  assert.ok(!result.different_settings_to_system[0].includes("flush_volumes_vector"));
+});
+
 test("alignProcessToProfile refaz a lista quando ela não tem uma entrada por filamento", () => {
   const config = Object.assign(project(), { different_settings_to_system: ["enable_support"] });
   const result = alignProcessToProfile(config, PROFILE);
