@@ -1555,8 +1555,6 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     Object.keys(config).forEach(function (k) {
       result[k] = config[k];
     });
-    if (!Array.isArray(config.different_settings_to_system) || !config.different_settings_to_system.length)
-      return result;
     const different = [];
     Object.keys(config).forEach(function (k) {
       if (
@@ -1570,9 +1568,14 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
       if (!Array.isArray(targetBase[k])) result[k] = unwrapSingle(config[k]);
       if (!sameValue(result[k], targetBase[k])) different.push(k);
     });
-    result.different_settings_to_system = [different.sort().join(";")].concat(
-      config.different_settings_to_system.slice(1)
-    );
+    // One entry for the process, one per filament and one for the printer. A
+    // missing or malformed list is rebuilt in that shape, otherwise the slicer
+    // would ignore the project's values.
+    const count = [].concat(config.filament_colour || []).length;
+    const existing = config.different_settings_to_system;
+    const rest =
+      Array.isArray(existing) && existing.length === count + 2 ? existing.slice(1) : new Array(count + 1).fill("");
+    result.different_settings_to_system = [different.sort().join(";")].concat(rest);
     return result;
   }
 
@@ -1607,6 +1610,23 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
       entries[i + 1] = different.sort().join(";");
     }
     result.different_settings_to_system = entries;
+    return result;
+  }
+
+  // Options that make the slicer purge inside the model instead of sending all of
+  // the purge to the purge tower. The color of the part does not change, as the
+  // purged filament ends up inside the infill.
+  const PURGE_SAVING_OPTIONS = ["flush_into_infill", "flush_into_objects"];
+
+  // Turns on the purge-saving options the target profile has. Returns a copy.
+  function applyPurgeSaving(config, targetBase) {
+    const result = {};
+    Object.keys(config).forEach(function (k) {
+      result[k] = config[k];
+    });
+    PURGE_SAVING_OPTIONS.forEach(function (k) {
+      if (Object.prototype.hasOwnProperty.call(targetBase, k)) result[k] = "1";
+    });
     return result;
   }
 
@@ -2069,6 +2089,7 @@ if (typeof window.DOMParser === "undefined" && typeof require !== "undefined") {
     pruneToProfile: pruneToProfile,
     alignProcessToProfile: alignProcessToProfile,
     alignFilamentsToProfile: alignFilamentsToProfile,
+    applyPurgeSaving: applyPurgeSaving,
     mapPaintColor: mapPaintColor,
     collectPaintStates: collectPaintStates,
     remapPaintColors: remapPaintColors,
